@@ -43,13 +43,7 @@
   "yaml": { "formatter": { "enabled": false }, "linter": { "enabled": false } },
   "overrides": [
     {
-      "includes": [
-        "scripts/analysis_ux_browser_smoke.mjs",
-        "scripts/engine_integrity_browser_smoke.mjs",
-        "scripts/memory_harness/run.mjs",
-        "scripts/uat/probe.mjs",
-        "tests/uat_recorder.test.mjs"
-      ],
+      "includes": ["scripts/engine_integrity_browser_smoke.mjs"],
       "linter": {
         "rules": {
           "performance": {

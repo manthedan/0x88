@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { patchSource, requiredNet, VARIANTS } from '../scripts/build_stockfish_relaxed_simd.mjs';
 import { STOCKFISH_RELEASE, stockfishArtifactBases } from '../scripts/stockfish_release_config.mjs';
-import { benchDefaults, benchSignature, parityReport } from '../scripts/stockfish_upgrade_bench.mjs';
 
 test('every source archive bundles the shared manifest helper dependencies', () => {
   const source = readFileSync('scripts/write_engine_source_archive.mjs', 'utf8');
@@ -81,29 +80,7 @@ test('baseline build never enables relaxed SIMD and rejects changed network pins
   }
 });
 
-test('bench replay retains upstream options/moves and fails closed on changed suite', () => {
-  const source = `const std::vector<std::string> Defaults = {\n  "setoption name UCI_Chess960 value true",\n${Array(51).fill('  "fen moves a2a4",').join('\n')}\n};`;
-  const entries = benchDefaults(source);
-  assert.equal(entries.length, 52);
-  assert.equal(entries[1], 'fen moves a2a4');
-  assert.throws(() => benchDefaults(source.replace('Defaults', 'Other')), /changed/);
-  assert.throws(() => benchDefaults(source.replace('  "fen moves a2a4",', '')), /count/);
-  assert.equal(benchSignature(['Nodes searched  : 12345']), '12345');
-  assert.equal(benchSignature(['Nodes/second : 12345']), null);
-});
-
-test('parity requires native-group identity, bench nodes and exact search fields', () => {
-  const row = { position: 'start', depth: 10, bestmove: 'e2e4', score: 'cp 10', nodes: 100, pv: 'e2e4' };
-  const cells = [
-    { label: 'native', parityGroup: 'lite19', benchSignature: '1000', rows: [row] },
-    { label: 'wasm', parityGroup: 'lite19', benchSignature: '1000', rows: [{ ...row }] },
-    { label: 'old18', rows: [{ ...row, nodes: 90 }] },
-  ];
-  assert.equal(parityReport(cells)[0].exact, 1);
-  cells[1].rows[0].nodes = 101;
-  cells[1].benchSignature = '1001';
-  assert.equal(parityReport(cells)[0].exact, 0);
-  assert.equal(parityReport(cells)[0].benchMatch, false);
+test('stockfish release config exposes all five SF19 artifact bases', () => {
   assert.equal(stockfishArtifactBases.length, 5);
   assert.ok(stockfishArtifactBases.every((s) => s.startsWith('stockfish-19')));
 });

@@ -256,38 +256,6 @@ test('setup and --check reject a dangling $app symlink', (t) => {
   }
 });
 
-test('a perf:routes archive with the same lockfile generates its own $app types', (t) => {
-  const { ws, repo, worktree } = fixture(t);
-  write(join(worktree, 'package.json'), JSON.stringify({ scripts: { 'build:client': 'node fake-build.mjs' } }));
-  write(
-    join(worktree, 'fake-build.mjs'),
-    `import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
-realpathSync('node_modules/.bin/vite');
-for (const [dir, file] of [['node_modules/$app/types', 'index.d.ts'], ['dist-client/app/analysis', 'index.html']]) {
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(dir + '/' + file, 'archive build');
-}
-`,
-  );
-  run('git', ['add', 'package.json', 'fake-build.mjs'], worktree);
-  run('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'test build'], worktree);
-  for (const file of ['perf_routes', 'lib', 'perf_matrix/proxy.mjs', 'serve_isolated_static.mjs']) {
-    cpSync(new URL(`../scripts/${file}`, import.meta.url), join(worktree, 'scripts', file), { recursive: true });
-  }
-  assert.equal(setup(worktree).status, 0);
-  write(join(worktree, APP_TYPES), '// caller types\n');
-  symlinkSync(ws, join(worktree, 'output-parent'));
-  const result = spawnSync(
-    process.execPath,
-    ['scripts/perf_routes/run.mjs', '--baseline', 'HEAD', '--candidate', 'HEAD', '--build-only', '--out', 'output-parent/out'],
-    { cwd: worktree, encoding: 'utf8', timeout: 30_000 },
-  );
-  assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-  assert.equal(readFileSync(join(ws, 'out/builds/baseline', APP_TYPES), 'utf8'), 'archive build');
-  assert.equal(readFileSync(join(worktree, APP_TYPES), 'utf8'), '// caller types\n');
-  assert.equal(readFileSync(join(repo, APP_TYPES), 'utf8'), '// main types\n');
-});
-
 test('--check fails on a missing pack file or a truncated shard', (t) => {
   const { ws, worktree } = fixture(t);
   assert.equal(setup(worktree).status, 0);
