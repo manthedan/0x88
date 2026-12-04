@@ -16,12 +16,8 @@ your machine.
   and gauntlets between engines, with standings and Elo.
 - `/docs` — the in-product documentation surface.
 
-Smoke, probe, and benchmark pages live under `lab/` — plus the unlisted,
-noindexed `/single-engine` harness endpoint that the scripts in `scripts/`
-drive — so the app routes stay limited to product-facing entry points.
-`BUILD_SCOPE=product` builds (every deploy) prerender only the product pages
-listed in `kit.config.js`; `/lab/*` and `/single-engine/` exist in dev and
-in a plain `npm run build:client`.
+`BUILD_SCOPE=product` builds (every deploy) prerender the product pages listed
+in `kit.config.js`.
 
 ## Engines
 
@@ -73,13 +69,12 @@ VITE_LC0_BROWSER_ASSET_BASE_URL=https://assets.0x88.app npm run web:client
 
 With that set, `src/lc0/assetUrls.ts` resolves paths under `/models/`,
 `/stockfish/`, `/berserk/`, `/plentychess/`, `/stormphrax/`, `/viridithas/`,
-`/reckless/`, `/runtimes/centipawn-tvmjs-webgpu/`,
-`/runtimes/squareformer-tvm-hybrid/` and `/artifacts/sha256/` against that
-host. Production builds set the same variable, plus
-`VITE_LC0_ARTIFACT_CHANNEL_URL` for the model release channel, in the
-`netlify.toml` build command. A `?assetBase=<url>` query parameter redirects
-data fetches for one page load, but engine worker scripts are only accepted
-from the page's own origin or a base configured through the environment.
+`/reckless/`, and `/artifacts/sha256/` against that host. Production builds
+set the same variable, plus `VITE_LC0_ARTIFACT_CHANNEL_URL` for the model
+release channel, in the `netlify.toml` build command. A `?assetBase=<url>`
+query parameter redirects data fetches for one page load, but engine worker
+scripts are only accepted from the page's own origin or a base configured
+through the environment.
 
 Without the variable, a fresh clone (with Git LFS installed) has:
 
@@ -126,13 +121,12 @@ objects at clone time and fetch only what the app runs from `public/`:
 ```sh
 GIT_LFS_SKIP_SMUDGE=1 git clone <url> 0x88
 cd 0x88
-git lfs pull --include="public/stockfish/*.wasm,public/berserk/*.wasm,public/berserk/*.data,public/plentychess/*.wasm,public/plentychess/*.data,public/stormphrax/*.wasm,public/stormphrax/*.data,public/viridithas/*.wasm,public/models/s4fix_v_ema.onnx,public/models/bt4_soap_rem_c19000_final.onnx,public/runtimes/centipawn-tvmjs-webgpu/**/*.wasm"
+git lfs pull --include="public/stockfish/*.wasm,public/berserk/*.wasm,public/berserk/*.data,public/plentychess/*.wasm,public/plentychess/*.data,public/stormphrax/*.wasm,public/stormphrax/*.data,public/viridithas/*.wasm,public/models/s4fix_v_ema.onnx"
 ```
 
 Until they are pulled, those files are small LFS pointer files and the engines
-that need them fail to load. The `*corresponding-source*.tar.gz` archives and
-`public/runtimes/squareformer-tvm-hybrid/**` (a legacy Centipawn runtime and
-its test fixtures) are needed only for releases and some tests. Setting
+that need them fail to load. The `*corresponding-source*.tar.gz` archives are
+needed only for releases and some tests. Setting
 `VITE_LC0_BROWSER_ASSET_BASE_URL` as above avoids the LFS pull for running the
 app.
 
@@ -144,15 +138,9 @@ app.
 | `src/search/` | PUCT search (`puct.ts`) |
 | `src/chess/` | board, movegen, SAN/PGN, move encodings |
 | `src/nn/` | ONNX Runtime configuration and neural evaluators |
-| `scripts/` | engine builds, benchmarks, parity harnesses, deploy tooling |
+| `scripts/` | engine builds, parity checks, deploy tooling |
 | `tests/` | the full suite — `npm test` |
-| `docs/` | architecture, porting notes, audits, benchmark records |
-| `lab/` | smoke, probe, and benchmark pages |
-
-The WebGPU research lane lives in `docs/` (see
-[`lc0web_custom_inference_checkpoint.md`](docs/lc0web_custom_inference_checkpoint.md)
-and [`lc0_tvmjs_research_runbook.md`](docs/lc0_tvmjs_research_runbook.md)), not
-on a separate branch. `main` is the only branch you need.
+| `docs/` | architecture, porting notes, audits, model provenance |
 
 ## Adding an engine
 
@@ -182,8 +170,7 @@ Roughly:
 
 Other useful references:
 [`hosted_artifacts.md`](docs/hosted_artifacts.md) tracks deployed engine and
-model versions, [`asset_telemetry_plan.md`](docs/asset_telemetry_plan.md)
-specifies the privacy-preserving asset telemetry, and
+model versions, and
 [`public/artifact-index.json`](public/artifact-index.json) is the compact
 machine-readable artifact summary.
 
@@ -196,14 +183,11 @@ npm run validate:full                # Biome and the full npm test (add -- --wit
 npm run test:targeted -- --files src/chess/movegen.ts   # tests selected for the given paths
 npm run test:timings                 # slowest test files, one file at a time
 npm run test:stage-lc0-assets        # fetch the hash-pinned Lc0 parity models
-npm run bench:movegen                # movegen throughput
-npm run lc0:drift-sweep              # f32/f16 numerical drift
 npm run build:netlify:r2             # production build
 npm run dist:browser-smoke           # built client page initialization in Chromium
 npm run engines:integrity-smoke      # built client engine integrity/cache checks and Play/Arena journeys
 npm run deploy:ort-wasm-dedup-check
 npm run deploy:ort-runtime-assets-check
-npm run productization:fast-gate
 ```
 
 After `npm run build:client`, `npm run engines:integrity-smoke -- [dist-directory]`
@@ -221,22 +205,17 @@ The Lc0 model tests skip when their networks are missing.
 `npm run test:stage-lc0-assets` verifies or fetches the parity set into
 `../models/lc0-bestnets/` against the hashes in
 `public/models/lc0/manifest.json`, so those tests run instead of skipping; CI
-runs it before `npm test`. `lc0:drift-sweep` reads the same directory by
-default.
+runs it before `npm test`.
 
 The nightly production journey can be run manually with
-`npm run production:browser-smoke`. Benchmark output conforms to the schema in
-[`browser_runtime_configuration_and_benchmark_schema.md`](docs/browser_runtime_configuration_and_benchmark_schema.md).
+`npm run production:browser-smoke`.
 
 ## Known gaps
 
-Every CPU engine except Stockfish is single-threaded — and
-[we measured that fixing it buys no playing strength](docs/threaded_emscripten_smp_prototype_2026-07-25.md),
-so it is closed rather than open. The remaining headroom is in delivery and
-startup, not search throughput. The move generator still clones the board per
-move rather than using make/unmake — worth doing, but measure first: it is
-currently under 1% of search time. The running ledger behind these calls is
-[`runtime_efficiency_and_release_readiness_audit_2026-07-25.md`](docs/runtime_efficiency_and_release_readiness_audit_2026-07-25.md).
+Every CPU engine except Stockfish is single-threaded. The remaining headroom is
+in delivery and startup, not search throughput. The move generator still clones
+the board per move rather than using make/unmake — worth doing, but measure
+first: it is currently under 1% of search time.
 
 Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
 

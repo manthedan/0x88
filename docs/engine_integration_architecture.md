@@ -114,7 +114,7 @@ npm test
 npm audit
 npm run build:netlify:r2
 npm run deploy:ort-wasm-dedup-check
-npm run lc0:analysis-browser-smoke -- --base-url http://127.0.0.1:5181
+npm run dist:browser-smoke
 ```
 
 For runtime-sensitive changes, also select the affected engine in Play/Arena/Analysis and wait for an actual move or completed search before deployment.

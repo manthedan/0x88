@@ -16,11 +16,7 @@ const tracked = (...pathspecs) =>
 const scripts = new Set(Object.keys(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts));
 
 // Scripts that docs mention although package.json lacks them, and why.
-const ABSENT_SCRIPTS = {
-  // Removed tooling; each mention is annotated as removed with its recovery commit.
-  'analysis:model-manifest': 'removed',
-  'lc0:puct-wasm-feasibility-audit': 'removed',
-};
+const ABSENT_SCRIPTS = {};
 
 test('tracked docs contain no personal machine paths', () => {
   const files = tracked('*.md', 'docs/**/*.json', 'docs/*.json');

@@ -144,8 +144,8 @@ test('all workspace launch links are with the title, ahead of the four-step proc
     .filter(({ node }) => node.name === 'a')
     .map(({ node }) => textAttr(node, 'href'))
     .filter((href) => /^https?:/.test(href));
-  assert.equal(links.length, 76, 'all external link instances are retained');
-  assert.equal(new Set(links).size, 41, 'all unique external destinations are retained');
+  assert.equal(links.length, 73, 'all external link instances are retained');
+  assert.equal(new Set(links).size, 38, 'all unique external destinations are retained');
   assert.ok(!elements.some(({ node }) => hasClass(node, 'not-yet')), 'obsolete availability note is removed');
 });
 

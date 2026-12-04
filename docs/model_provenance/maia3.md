@@ -111,10 +111,6 @@ If a deployed build serves `/models/maia3/maia3_simplified.onnx`:
   encoding (including the mirror-to-white transform) against upstream
   `tensor.ts` extracted from the pinned commit, across handcrafted edge cases
   and random playouts.
-- `npm run maia3:browser-smoke` runs a real browser/ORT worker smoke over
-  normal, mirrored-black, castling, en-passant, promotion, checkmate, and
-  stalemate positions; it records top-5 legal human-policy moves and WDL
-  probabilities to an optional JSON artifact.
 
 ## Upstream output-parity audit (2026-06-11)
 

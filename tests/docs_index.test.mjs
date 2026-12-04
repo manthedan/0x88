@@ -21,7 +21,7 @@ test('every tracked docs/**/*.md is linked from docs/README.md', () => {
     .split('\0')
     .filter((path) => path.endsWith('.md') && path !== 'docs/README.md')
     .map((path) => path.slice('docs/'.length));
-  assert.ok(tracked.length > 50, `only ${tracked.length} tracked docs found`);
+  assert.ok(tracked.length > 20, `only ${tracked.length} tracked docs found`);
   const linked = new Set(links);
   assert.deepEqual(
     tracked.filter((path) => !linked.has(path) && !NOT_INDEXED.has(path)),

@@ -99,7 +99,7 @@ lowers to VPDPBUSD, but that is unmeasured).
 
 ### Artifact inspection
 
-`npm run reckless:inspect-simd`: the relaxed artifact now contains 12
+WASM SIMD inspection confirmed that the relaxed artifact contains 12
 relaxed-dot sites (`simd extended` family) and no relaxed f32 ops; the
 standard artifact's `i32x4.extract_lane` count dropped accordingly. Scalar
 artifact remains SIMD-free.

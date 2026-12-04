@@ -17,13 +17,13 @@ This writes:
 
 `reckless.wasm` is the scalar fallback. `reckless-simd128.wasm` is the default artifact and uses `-C target-feature=+simd128` plus the wasm NNUE SIMD patch. `reckless-relaxed-simd128.wasm` adds `+relaxed-simd` for browsers that validate the relaxed-SIMD probe; it remains experimental and is never the default. Browser UI code selects SIMD by default when `WebAssembly.validate` confirms SIMD support and falls back to scalar when SIMD is unsupported or the implicit SIMD asset is missing.
 
-Build the browser-native API SIMD artifact with an external/cacheable NNUE asset:
+Build the SIMD WASI artifact with an external/cacheable NNUE asset:
 
 ```sh
-npm run reckless:build-browser-api-simd-external
+npm run reckless:build-simd-wasi-external
 ```
 
-This writes `public/reckless/reckless-browser-api-simd128-external.wasm` plus `public/reckless/reckless-v60-7f587dfb.nnue`.
+This writes `public/reckless/reckless-simd128-external.wasm` plus `public/reckless/reckless-v60-7f587dfb.nnue`.
 
 Build the Lite candidate locally with:
 

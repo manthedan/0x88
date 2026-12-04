@@ -52,20 +52,14 @@ npx agent-browser install --with-deps  # remaining lc0:browser-* / engine smoke 
 A few scripts reach beyond the repo by design and fail with a setup hint when
 the prerequisite is missing:
 
-- `deploy:onnxsim`, `lc0:quantize-dynamic-mmi`, `lc0:pack-model` need the ONNX
-  python env: `python3 -m venv .venv-onnx && .venv-onnx/bin/pip install -r requirements-onnx.txt`.
-- `lc0:eval-fixtures`/`lc0:eval-history`/`lc0:eval-f16-fixtures` default to a
-  sibling `../models/lc0-bestnets` checkout; pass the model path explicitly otherwise.
+- `deploy:onnxsim` needs the ONNX python env:
+  `python3 -m venv .venv-onnx && .venv-onnx/bin/pip install -r requirements-onnx.txt`.
 - Engine WASI builds (`reckless:*`, `viridithas:*`, `stormphrax:*`...) clone
   their pinned upstream sources into the gitignored `.local_engines/` on first
   run, but `RECKLESS_EVALFILE` and similar net-path variables must point at
   nets you downloaded yourself (see docs/engine_catalog.md).
 - `scripts/generate_lc0_policy_map.mjs` reads `../repos/lc0/src/neural/encoder.cc`
-  unless given a path, and the TVMJS toolchain scripts
-  (`lc0:check-tvmjs-webgpu-toolchain`, `lc0:build-tvmjs-webgpu-toolchain`,
-  `lc0:stage-tvmjs-webgpu`) expect a TVM checkout under `../.deps`.
-  `lc0:generate-tvm-wgsl`/`lc0:check-tvm-wgsl` read only the in-repo kernels
-  under `src/lc0/kernels/tvm/`.
+  unless given a path.
 
 If `npm test` is red on a fresh clone, that's a bug — please open an issue
 rather than working around it. CI (`.github/workflows/ci.yml`) runs on every
@@ -89,8 +83,8 @@ examples to copy:
 - [`docs/reckless_simd_kernel_fixes.md`](docs/reckless_simd_kernel_fixes.md) — 60/60 exact
 
 For neural runtimes the equivalent gate is numerical drift against a reference
-implementation — see `npm run lc0:drift-sweep` and the fixed-suite harnesses
-under `scripts/`.
+implementation — see `tests/lc0_onnx_f16_drift.test.mjs` and the ONNX fixture
+parity tests under `tests/`.
 
 A change that is faster but not parity-proven is welcome as an **explicitly
 gated, non-default variant**. It is not welcome as a silent default.
@@ -98,18 +92,10 @@ gated, non-default variant**. It is not welcome as a silent default.
 ## Benchmarks
 
 Report numbers, not impressions. Include the machine, the browser (or Node
-version), the positions, and the budget (depth or movetime). Benchmark output
-should conform to
-[`docs/browser_runtime_configuration_and_benchmark_schema.md`](docs/browser_runtime_configuration_and_benchmark_schema.md).
-
-`npm run perf:canary` records a local CPU fixed-suite canary and diffs it
-against the previous run. It is not a CI gate. See
-[`docs/perf_canary.md`](docs/perf_canary.md).
+version), the positions, and the budget (depth or movetime).
 
 A negative result that is measured is worth more than a positive one that is
-assumed. `docs/` has several honest "we tried this and it lost" records — int4
-quantization, speculative pipeline depth, standalone GPU legal-prior
-processing. Adding to that list is a real contribution.
+assumed. Adding honest measurements is a real contribution.
 
 ## Porting an engine
 
@@ -163,8 +149,6 @@ Two things people usually miss:
 
 ## Good first contributions
 
-The known gaps are listed honestly in
-[`docs/runtime_efficiency_and_release_readiness_audit_2026-07-25.md`](docs/runtime_efficiency_and_release_readiness_audit_2026-07-25.md).
 The most approachable:
 
 - **Make/unmake in the move generator.** `legalMoves` in `src/chess/movegen.ts`
@@ -172,21 +156,16 @@ The most approachable:
   for check. Make/unmake with incremental king tracking and pin detection would
   remove that. Two things to know before starting: it is **not** currently a
   bottleneck (the neural lane is GPU-bound, movegen is under 1% of search time),
-  and it is correctness-critical — `npm run bench:movegen` scores you, and the
-  perft gate in `tests/perft_parity.test.mjs` is non-negotiable.
+  and it is correctness-critical — the perft gate in
+  `tests/perft_parity.test.mjs` is non-negotiable.
 - **NNUE buffer alignment** in `patches/stormphrax-emscripten.patch`. The net is
   read into a plain `std::vector<std::byte>` and satisfies the loader's 16-byte
   requirement only by luck of what dlmalloc returns; a different allocator
   breaks it. Small, self-contained, and a genuine latent bug.
 - **Numerical or parity harnesses** for any runtime that lacks one.
 
-Please note that **threaded Emscripten builds are closed, not open.** It looks
-like the obvious big win — the C++ engines have native Lazy SMP and
-cross-origin isolation is already in place — and a prototype did reach 4.4x raw
-NPS. It bought *zero extra plies* at fixed movetime, because the extra threads
-duplicate work. The measurements are in
-[`docs/threaded_emscripten_smp_prototype_2026-07-25.md`](docs/threaded_emscripten_smp_prototype_2026-07-25.md).
-If you want to reopen it, bring depth-at-fixed-time numbers, not NPS.
+Please note that **threaded Emscripten builds are closed, not open.** If you
+want to reopen it, bring depth-at-fixed-time numbers, not NPS.
 
 ## Licence
 
