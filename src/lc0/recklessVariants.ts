@@ -6,23 +6,13 @@ import { supportsWasmRelaxedSimd, supportsWasmSimd } from './wasmFeatures.ts';
 
 export { supportsWasmRelaxedSimd, supportsWasmSimd } from './wasmFeatures.ts';
 
-export type RecklessVariantKey =
-  | 'full'
-  | 'simd'
-  | 'relaxed-simd'
-  | 'lite'
-  | 'wasi-simd-external'
-  | 'browser-api'
-  | 'browser-api-simd'
-  | 'browser-api-simd-external'
-  | 'custom';
+export type RecklessVariantKey = 'full' | 'simd' | 'relaxed-simd' | 'lite' | 'wasi-simd-external' | 'custom';
 
 export interface RecklessVariant {
   key: RecklessVariantKey;
   label: string;
   wasmUrl: string;
   note: string;
-  backend?: 'wasi' | 'browser-api';
   nnueUrl?: string;
   nnueExpectedBytes?: number;
 }
@@ -40,9 +30,6 @@ const DEPLOYED_RECKLESS_URLS = new Set<string>([
   '/reckless/reckless-simd128.wasm',
   '/reckless/reckless-simd128-external.wasm',
   '/reckless/reckless-relaxed-simd128.wasm',
-  '/reckless/reckless-browser-api.wasm',
-  '/reckless/reckless-browser-api-simd128.wasm',
-  '/reckless/reckless-browser-api-simd128-external.wasm',
   '/reckless/reckless-v60-7f587dfb.nnue',
 ]);
 
@@ -95,40 +82,11 @@ export const RECKLESS_WASI_SIMD_EXTERNAL_VARIANT: RecklessVariant = {
   nnueExpectedBytes: RECKLESS_V60_NNUE_BYTES,
 };
 
-export const RECKLESS_BROWSER_API_VARIANT: RecklessVariant = {
-  key: 'browser-api',
-  label: 'Reckless browser API',
-  wasmUrl: recklessAsset('/reckless/reckless-browser-api.wasm'),
-  note: 'Full-size NNUE with direct WASM exports; bypasses WASI/UCI text for lower adapter overhead.',
-  backend: 'browser-api',
-};
-
-export const RECKLESS_BROWSER_API_SIMD_VARIANT: RecklessVariant = {
-  key: 'browser-api-simd',
-  label: 'Reckless browser API SIMD',
-  wasmUrl: recklessAsset('/reckless/reckless-browser-api-simd128.wasm'),
-  note: 'Direct browser API artifact combined with the integrated wasm simd128 NNUE backend.',
-  backend: 'browser-api',
-};
-
-export const RECKLESS_BROWSER_API_SIMD_EXTERNAL_VARIANT: RecklessVariant = {
-  key: 'browser-api-simd-external',
-  label: 'Reckless browser API SIMD external NNUE',
-  wasmUrl: recklessAsset('/reckless/reckless-browser-api-simd128-external.wasm'),
-  note: 'Direct browser API SIMD artifact with the full NNUE loaded as a separate cacheable asset.',
-  backend: 'browser-api',
-  nnueUrl: recklessAsset('/reckless/reckless-v60-7f587dfb.nnue'),
-  nnueExpectedBytes: RECKLESS_V60_NNUE_BYTES,
-};
-
 export const RECKLESS_VARIANTS = [
   RECKLESS_SIMD_VARIANT,
   RECKLESS_RELAXED_SIMD_VARIANT,
   RECKLESS_FULL_VARIANT,
   RECKLESS_WASI_SIMD_EXTERNAL_VARIANT,
-  RECKLESS_BROWSER_API_VARIANT,
-  RECKLESS_BROWSER_API_SIMD_VARIANT,
-  RECKLESS_BROWSER_API_SIMD_EXTERNAL_VARIANT,
   RECKLESS_LITE_VARIANT,
 ] as const;
 
@@ -138,16 +96,6 @@ export function normalizeRecklessVariant(raw: string | null | undefined): Reckle
     .replace(/[ _]/g, '-');
   if (value === 'lite' || value === 'small' || value === 'v53') return 'lite';
   if (value === 'wasi-simd-external' || value === 'wasi-external' || value === 'persistent-external') return 'wasi-simd-external';
-  if (
-    value === 'api-simd-external' ||
-    value === 'browser-api-simd-external' ||
-    value === 'direct-simd-external' ||
-    value === 'native-simd-external' ||
-    value === 'external-simd'
-  )
-    return 'browser-api-simd-external';
-  if (value === 'api-simd' || value === 'browser-api-simd' || value === 'direct-simd' || value === 'native-simd') return 'browser-api-simd';
-  if (value === 'api' || value === 'browser-api' || value === 'direct' || value === 'native') return 'browser-api';
   if (value === 'relaxed' || value === 'relaxed-simd' || value === 'relaxed-simd128' || value === 'full-relaxed-simd') return 'relaxed-simd';
   if (value === 'simd' || value === 'simd128' || value === 'full-simd') return 'simd';
   if (value === 'custom') return 'custom';
@@ -166,9 +114,6 @@ export function defaultRecklessVariantKey(): RecklessVariantKey {
 export function recklessVariantByKey(key: RecklessVariantKey): RecklessVariant {
   if (key === 'lite') return RECKLESS_LITE_VARIANT;
   if (key === 'wasi-simd-external') return RECKLESS_WASI_SIMD_EXTERNAL_VARIANT;
-  if (key === 'browser-api') return RECKLESS_BROWSER_API_VARIANT;
-  if (key === 'browser-api-simd') return RECKLESS_BROWSER_API_SIMD_VARIANT;
-  if (key === 'browser-api-simd-external') return RECKLESS_BROWSER_API_SIMD_EXTERNAL_VARIANT;
   if (key === 'relaxed-simd') return RECKLESS_RELAXED_SIMD_VARIANT;
   if (key === 'simd') return RECKLESS_SIMD_VARIANT;
   if (key === 'custom') return { key: 'custom', label: 'Reckless Custom', wasmUrl: DEFAULT_RECKLESS_WASM_URL, note: 'Custom Reckless WASM URL.' };

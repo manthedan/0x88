@@ -169,13 +169,8 @@ import { disposeBigNetSearcherNow, peekBigNetSearcher, preparePhoneBigNet, relea
 import { createBrowserDom, htmlEscape } from './browserDom.ts';
 import {
   type BrowserLc0Runtime,
-  lc0EncoderLayers as browserLc0EncoderLayers,
   lc0RuntimeLabel as browserLc0RuntimeLabel,
-  lc0WholeModelPhysicalBatch as browserLc0WholeModelPhysicalBatch,
-  lc0WholeModelTensorCache as browserLc0WholeModelTensorCache,
   initialLc0Runtime as initialBrowserLc0Runtime,
-  installExperimentalLc0RuntimeOption as installBrowserLc0RuntimeOption,
-  LC0_WHOLE_MODEL_WEBGPU_RUNTIME,
   normalizeLc0Runtime,
 } from './browserLc0Runtime.ts';
 import type { BrowserUciEngine } from './browserUciEngine.ts';
@@ -299,7 +294,6 @@ import {
   viridithasVariantByKey,
   viridithasVariantFromParams,
 } from './viridithasVariants.ts';
-import { Lc0WholeOnnxWebgpuEvaluator } from './wholeOnnxWebgpuEvaluator.ts';
 import {
   rejectAllWorkerRequests,
   rejectWorkerRequest,
@@ -327,15 +321,8 @@ const { modelUrl: MODEL_URL, deviceSelection: LC0_DEVICE_MODEL_SELECTION } = lc0
   isV0DeployProfile() || blockedModelOverride ? null : params.get('model'),
   resolvePublicAssetUrl,
 );
-const DEFAULT_PACK_URL = resolvePublicAssetUrl('/models/lc0/t1-256x10-distilled-swa-2432500.batch8.f16.lc0web/model.lc0web.json');
-const PACK_URL = isV0DeployProfile() ? DEFAULT_PACK_URL : resolvePublicAssetUrl(params.get('pack') ?? params.get('modelPack') ?? DEFAULT_PACK_URL);
 const DEFAULT_CENTIPAWN_MODEL_URL = '/models/s4fix_v_ema.onnx';
 const DEFAULT_CENTIPAWN_META_URL = '/models/s4fix_v_ema.meta.json';
-const LEGACY_CENTIPAWN_MODEL_URL = '/models/bt4_anneal_muon_best.onnx';
-const LEGACY_CENTIPAWN_META_URL = '/models/bt4_anneal_muon_best.meta.json';
-const DEFAULT_CENTIPAWN_TVMJS_MANIFEST_URL = '/runtimes/centipawn-tvmjs-webgpu/bt4-soap-rem-c19000-final/f32/v2-shape-k16/manifest.json';
-const LEGACY_CENTIPAWN_HYBRID_MANIFEST_URL = '/runtimes/squareformer-tvm-hybrid/bt4-anneal-muon-best/v1/manifest.json';
-const DEFAULT_LC0_WHOLE_MODEL_MANIFEST_URL = '/runtimes/lc0-' + 'tvm' + 'js-webgpu/t1-256x10-distilled-swa-2432500/f16/v1/manifest.json';
 type Lc0AnalysisRuntime = BrowserLc0Runtime;
 const REQUESTED_RECKLESS_EXPLICIT = hasExplicitRecklessVariant(params);
 let REQUESTED_RECKLESS_VARIANT = recklessVariantFromParams(params);
@@ -394,20 +381,6 @@ function sameOriginPathParam(names: string[], fallback: string, allowedPrefixes:
 
 const CENTIPAWN_MODEL_URL = resolvePublicAssetUrl(sameOriginPathParam(['centipawnModel', 'centipawnOnnx'], DEFAULT_CENTIPAWN_MODEL_URL, ['/models/']));
 const CENTIPAWN_META_URL = resolvePublicAssetUrl(sameOriginPathParam(['centipawnMeta'], DEFAULT_CENTIPAWN_META_URL, ['/models/']));
-const LEGACY_CENTIPAWN_RESOLVED_MODEL_URL = resolvePublicAssetUrl(sameOriginPathParam(['tinyModel', 'tinyOnnx'], LEGACY_CENTIPAWN_MODEL_URL, ['/models/']));
-const LEGACY_CENTIPAWN_RESOLVED_META_URL = resolvePublicAssetUrl(sameOriginPathParam(['tinyMeta'], LEGACY_CENTIPAWN_META_URL, ['/models/']));
-const LEGACY_CENTIPAWN_OVERRIDE =
-  !isV0DeployProfile() && (params.has('tinyModel') || params.has('tinyOnnx') || params.has('tinyMeta') || params.has('tinyManifest'));
-const CENTIPAWN_HYBRID_MANIFEST_URL = sameOriginPathParam(
-  ['centipawnManifest', 'manifest', 'manifestUrl', 'tinyManifest'],
-  LEGACY_CENTIPAWN_OVERRIDE ? LEGACY_CENTIPAWN_HYBRID_MANIFEST_URL : DEFAULT_CENTIPAWN_TVMJS_MANIFEST_URL,
-  ['/runtimes/'],
-);
-const LC0_WHOLE_MODEL_MANIFEST_URL = sameOriginPathParam(
-  ['wholeModelManifest', 'wholeModelManifestUrl', 'tvm' + 'jsManifest'],
-  DEFAULT_LC0_WHOLE_MODEL_MANIFEST_URL,
-  ['/runtimes/lc0-' + 'tvm' + 'js-webgpu/'],
-);
 
 let openingNameIndex: OpeningNameIndex | null = null;
 let openingNamesUnavailable = false;
@@ -564,7 +537,6 @@ function restoreAnalysisWorkspace(): void {
 }
 let searcher: Lc0PuctSearcher | null = null;
 let mainEvaluator: Lc0EvaluationProvider | null = null;
-let centipawnHybridManifestStatus: 'unknown' | 'present' | 'missing' = 'unknown';
 
 function initialPerformanceDial(): PerformanceDial {
   const raw = params.get('perfDial');
@@ -585,12 +557,8 @@ const engines = createAnalysisEngines({
   },
   dial: initialPerformanceDial(),
   centipawn: {
-    legacyOverride: LEGACY_CENTIPAWN_OVERRIDE,
     modelUrl: CENTIPAWN_MODEL_URL,
     metaUrl: CENTIPAWN_META_URL,
-    legacyModelUrl: LEGACY_CENTIPAWN_RESOLVED_MODEL_URL,
-    legacyMetaUrl: LEGACY_CENTIPAWN_RESOLVED_META_URL,
-    manifestUrl: CENTIPAWN_HYBRID_MANIFEST_URL,
   },
   loadCentipawn: createBrowserSquareformerRuntimeEvaluator,
   variants: {
@@ -716,14 +684,6 @@ const BUILT_IN_ENGINE_PROFILES: BuiltInEngineAnalysisProfile[] = [
     lc0Runtime: 'onnx',
   },
   {
-    id: 'lc0-wgsl-heads',
-    name: 'Built-in · LC0 WGSL heads probe',
-    note: 'Opt-in LC0 hybrid WGSL-head analysis lane; stable defaults remain unchanged.',
-    rows: [{ family: 'lc0', variant: 'small', strength: 400 }],
-    multiPv: 3,
-    lc0Runtime: 'hybrid-wgsl-heads',
-  },
-  {
     id: 'lc0-ladder',
     name: 'Built-in · Lc0 ladder (small/t3/BT4)',
     note: 'All three Lc0 nets side by side for strength/latency comparison; t3 and BT4 lazy-load in WebGPU workers with tree reuse.',
@@ -822,14 +782,8 @@ function selectedLc0Runtime(): Lc0AnalysisRuntime {
   return normalizeLc0Runtime(selectEl('lc0RuntimeSelect').value);
 }
 
-function installExperimentalLc0RuntimeOption(): void {
-  installBrowserLc0RuntimeOption(selectEl('lc0RuntimeSelect'));
-}
-
-function lc0ResolvedRuntime(runtime: Lc0AnalysisRuntime): string {
-  if (runtime === 'onnx') return 'ort-worker';
-  if (runtime === LC0_WHOLE_MODEL_WEBGPU_RUNTIME) return 'whole-onnx-webgpu-worker-research';
-  return `${runtime}-lazy`;
+function lc0ResolvedRuntime(_runtime: Lc0AnalysisRuntime): string {
+  return 'ort-worker';
 }
 
 function installRuntimeAuditPanel(): void {
@@ -851,20 +805,8 @@ function lc0RuntimeLabel(runtime = selectedLc0Runtime()): string {
   return browserLc0RuntimeLabel(runtime);
 }
 
-function lc0EncoderLayers(): number {
-  return browserLc0EncoderLayers(params);
-}
-
-function lc0WholeModelPhysicalBatch(): number {
-  return browserLc0WholeModelPhysicalBatch(params);
-}
-
-function lc0WholeModelTensorCache(): boolean {
-  return browserLc0WholeModelTensorCache(params);
-}
-
-function lc0InitMessage(runtime = selectedLc0Runtime()): Record<string, unknown> {
-  const common = {
+function lc0InitMessage(_runtime = selectedLc0Runtime()): Record<string, unknown> {
+  return {
     type: 'init',
     memoryConstrained: isMemoryConstrainedDevice(),
     modelUrl: MODEL_URL,
@@ -876,26 +818,6 @@ function lc0InitMessage(runtime = selectedLc0Runtime()): Record<string, unknown>
     requestPersistentModelStorage: true,
     evalCacheEntries: 2048,
     reportDownloadProgress: MODEL_URL === DEFAULT_MODEL_URL,
-  };
-  if (runtime === 'onnx') return common;
-  if (runtime === LC0_WHOLE_MODEL_WEBGPU_RUNTIME)
-    return {
-      ...common,
-      runtime: LC0_WHOLE_MODEL_WEBGPU_RUNTIME,
-      wholeModelManifestUrl: LC0_WHOLE_MODEL_MANIFEST_URL,
-      wholeModelBatch: lc0WholeModelPhysicalBatch(),
-      wholeModelTensorCache: lc0WholeModelTensorCache(),
-    };
-  return {
-    ...common,
-    runtime: 'hybrid',
-    packUrl: PACK_URL,
-    layers: lc0EncoderLayers(),
-    verifyShards: params.get('packVerify') !== '0',
-    headBackend: runtime === 'hybrid-wgsl-heads' ? 'wgsl' : 'ort',
-    wgslBatchMode: 'physical',
-    inputBackend: 'js',
-    legalPriorsBackend: 'js',
   };
 }
 
@@ -929,10 +851,7 @@ function resetSearchWorker(reason: string | Error): void {
 async function initWorker(operationSignal?: AbortSignal): Promise<string> {
   if (operationSignal?.aborted) throw new DOMException('LC0 backend load cancelled', 'AbortError');
   if (searchWorker && workerReady) return workerBackend;
-  if (!searchWorker)
-    searchWorker = selectedLc0Runtime().startsWith('hybrid-')
-      ? new Worker(new URL('./hybridSearchWorker.ts', import.meta.url), { type: 'module' })
-      : new Worker(new URL('./searchWorker.ts', import.meta.url), { type: 'module' });
+  if (!searchWorker) searchWorker = new Worker(new URL('./searchWorker.ts', import.meta.url), { type: 'module' });
   const worker = searchWorker;
   worker.addEventListener('message', (event: MessageEvent) => {
     if (searchWorker !== worker) return;
@@ -987,26 +906,19 @@ async function initWorker(operationSignal?: AbortSignal): Promise<string> {
   workerReady = true;
   workerBackend = ready.backend;
   workerRuntime = runtime;
-  lc0ServedModelUrl = runtime === 'onnx' ? (ready.servedModelUrl ?? MODEL_URL) : '';
+  lc0ServedModelUrl = ready.servedModelUrl ?? MODEL_URL;
   publishBrowserRuntimeAudit({
     source: 'lc0-analysis-worker',
     surface: 'analysis',
     family: 'lc0',
     engineLabel: 'LC0',
     modelId: 'lc0-default',
-    modelUrl: runtime === LC0_WHOLE_MODEL_WEBGPU_RUNTIME ? LC0_WHOLE_MODEL_MANIFEST_URL : lc0ServedModelUrl || MODEL_URL,
+    modelUrl: lc0ServedModelUrl || MODEL_URL,
     requestedRuntime: runtime,
     resolvedRuntime: ready.ortFallback ? 'ort-worker-wasm-fallback' : lc0ResolvedRuntime(runtime),
     fallbackReason: ready.ortFallback?.reason,
-    runtimeConfigId: runtime === 'onnx' ? undefined : runtime,
-    manifestUrl: runtime === 'onnx' ? undefined : runtime === LC0_WHOLE_MODEL_WEBGPU_RUNTIME ? LC0_WHOLE_MODEL_MANIFEST_URL : PACK_URL,
     searchBudget: `multipv=${multiPv()}`,
-    notes:
-      runtime === 'onnx'
-        ? [ready.backend, ...(ready.ortFallback ? [`WebGPU fallback: ${ready.ortFallback.reason}`] : [])]
-        : runtime === LC0_WHOLE_MODEL_WEBGPU_RUNTIME
-          ? [ready.backend, 'whole-model runtime is research-only and opt-in']
-          : [ready.backend, 'hybrid runtime is pack-lazy until first evaluation succeeds'],
+    notes: [ready.backend, ...(ready.ortFallback ? [`WebGPU fallback: ${ready.ortFallback.reason}`] : [])],
   });
   return workerBackend;
 }
@@ -1261,30 +1173,7 @@ function multiPv(): number {
 }
 
 function centipawnHybridManifestStatusText(): string {
-  if (!LEGACY_CENTIPAWN_OVERRIDE) return 'Centipawn s4fix-v-ema · ORT Web only';
-  if (centipawnHybridManifestStatus === 'present') return `Centipawn TVMJS bundle present (${CENTIPAWN_HYBRID_MANIFEST_URL})`;
-  if (centipawnHybridManifestStatus === 'missing') return `Centipawn TVMJS bundle missing; auto uses ORT fallback (${CENTIPAWN_HYBRID_MANIFEST_URL})`;
-  return `Centipawn TVMJS bundle checking (${CENTIPAWN_HYBRID_MANIFEST_URL})`;
-}
-
-async function refreshCentipawnHybridManifestStatus(mountSignal = mountAbort.signal): Promise<void> {
-  if (!LEGACY_CENTIPAWN_OVERRIDE) return;
-  let status: typeof centipawnHybridManifestStatus;
-  try {
-    const res = await fetch(resolvePublicAssetUrl(CENTIPAWN_HYBRID_MANIFEST_URL), { method: 'HEAD', cache: 'no-store' });
-    status = res.ok ? 'present' : 'missing';
-  } catch {
-    status = 'missing';
-  }
-  if (isStaleMount(mountSignal)) return;
-  centipawnHybridManifestStatus = status;
-  if (centipawnHybridManifestStatus === 'missing') {
-    const previousRows = JSON.stringify(engineRows);
-    for (const row of engineRows) if (row.family === 'centipawn' && row.variant === 'bt4-custom') row.variant = 'bt4-auto';
-    if (JSON.stringify(engineRows) !== previousRows) invalidateAnalysisSettings();
-    renderEngineList();
-  }
-  renderRecklessRuntimeInfo();
+  return 'Centipawn s4fix-v-ema · ORT Web only';
 }
 
 function centipawnHistoryFens(positions: BoardState[]): string[] {
@@ -1605,12 +1494,7 @@ function analysisEngineFamilyOptions(): { value: EngineFamily; label: string }[]
 
 function variantOptions(family: EngineFamily): { value: string; label: string; disabled?: boolean }[] {
   if (isV0DeployProfile() && !['lc0', 'centipawn', 'sf', 'reckless', 'berserk', 'viridithas', 'plentychess', 'stormphrax'].includes(family)) return [];
-  if (family === 'centipawn')
-    return centipawnVariantOptions().map((option) =>
-      option.value === 'bt4-custom' && centipawnHybridManifestStatus === 'missing'
-        ? { ...option, disabled: true, label: `${option.label} (bundle missing)` }
-        : option,
-    );
+  if (family === 'centipawn') return centipawnVariantOptions();
   if (family === 'lc0')
     return lc0VariantOptions(true).map((option) => {
       if (!isLc0BigNetVariant(option.value)) return option;
@@ -1887,7 +1771,7 @@ function renderRecklessRuntimeInfo(): void {
   const recklessParts = recklessVariants.map((variant) => {
     const engine = engines.pools.reckless.peek(variant);
     const status = engine?.runtimeStatus();
-    const mode = `${engine?.runtimeLabel() ?? fallbackMode}${variant.backend === 'browser-api' ? ' · FEN-only (no repetition history)' : ''}`;
+    const mode = engine?.runtimeLabel() ?? fallbackMode;
     const asset = recklessVariantAssetStatus(variant);
     if (assetProbePending(asset))
       void checkRecklessVariantAsset(
@@ -3831,9 +3715,7 @@ function cancelAnalysisOperation(operationId: number): void {
     disposeRuntimeResources();
   }
   const stillCurrent = analysisAbort === controller;
-  const hybridInit = stillCurrent && activeWorkerSearchId !== null && !!searchWorker && workerRuntime.startsWith('hybrid-') && !workerSearchWarm;
-  if (hybridInit) resetSearchWorker('LC0 hybrid worker initialization cancelled');
-  else if (stillCurrent && activeWorkerSearchId !== null && searchWorker) searchWorker.postMessage({ type: 'cancel', target: activeWorkerSearchId });
+  if (stillCurrent && activeWorkerSearchId !== null && searchWorker) searchWorker.postMessage({ type: 'cancel', target: activeWorkerSearchId });
   if (stillCurrent) for (const key of ANALYSIS_BIG_NET_KEYS) peekBigNetSearcher(key)?.cancel();
   clearAnalysisSearchProgress();
   hideModelProgress();
@@ -3848,11 +3730,6 @@ function cancelAnalysisOperation(operationId: number): void {
     el('stop').toggleAttribute('disabled', true);
     el('backend').textContent = 'not loaded';
     el('message').textContent = 'Analysis stopped during LC0 backend reload.';
-  }
-  if (hybridInit) {
-    el('stop').toggleAttribute('disabled', true);
-    el('backend').textContent = 'not loaded';
-    el('message').textContent = 'Analysis stopped during LC0 hybrid backend initialization.';
   }
 }
 
@@ -6028,7 +5905,7 @@ async function loadLc0BackendOwned(loadCancelled: () => boolean, operationSignal
     return true;
   } catch (workerError) {
     if (loadCancelled() || (workerError as Error).name === 'AbortError') return false;
-    if ((runtime !== 'onnx' && runtime !== LC0_WHOLE_MODEL_WEBGPU_RUNTIME) || smallWorkerRecovery.provider(undefined) === 'wasm') {
+    if (smallWorkerRecovery.provider(undefined) === 'wasm') {
       selectEl('lc0RuntimeSelect').disabled = false;
       el('message').textContent = `LC0 ${lc0RuntimeLabel(runtime)} load failed: ${(workerError as Error).message}`;
       hideModelProgress();
@@ -6040,29 +5917,19 @@ async function loadLc0BackendOwned(loadCancelled: () => boolean, operationSignal
       let nextServedModelUrl = '';
       const fallbackSignal = operationSignal ?? mountAbort.signal;
       const createFallback = async (): Promise<Lc0EvaluationProvider> => {
-        if (runtime === LC0_WHOLE_MODEL_WEBGPU_RUNTIME) {
-          return Lc0WholeOnnxWebgpuEvaluator.create({
-            manifestUrl: LC0_WHOLE_MODEL_MANIFEST_URL,
-            batch: lc0WholeModelPhysicalBatch(),
-            fetchTensorCache: lc0WholeModelTensorCache(),
-            logger: (line) => console.info('[lc0 whole-model analysis]', line),
+        const created = await createLc0OnnxEvaluatorFromUrl(MODEL_URL, {
+          deviceSelection: LC0_DEVICE_MODEL_SELECTION,
+          load: {
+            cache: true,
+            requestPersistentStorage: true,
             signal: fallbackSignal,
-          });
-        } else {
-          const created = await createLc0OnnxEvaluatorFromUrl(MODEL_URL, {
-            deviceSelection: LC0_DEVICE_MODEL_SELECTION,
-            load: {
-              cache: true,
-              requestPersistentStorage: true,
-              signal: fallbackSignal,
-              onProgress: (loaded, total) => {
-                if (!loadCancelled()) showModelProgress('Lc0 small net', loaded, total, 'Downloading');
-              },
+            onProgress: (loaded, total) => {
+              if (!loadCancelled()) showModelProgress('Lc0 small net', loaded, total, 'Downloading');
             },
-          });
-          nextServedModelUrl = created.servedUrl;
-          return created.evaluator;
-        }
+          },
+        });
+        nextServedModelUrl = created.servedUrl;
+        return created.evaluator;
       };
       // Until mainEvaluator owns it, cancellation publishes its release synchronously (as Arena does).
       let uninstalled: Lc0EvaluationProvider | undefined;
@@ -6074,7 +5941,7 @@ async function loadLc0BackendOwned(loadCancelled: () => boolean, operationSignal
       let diagnostics: Awaited<ReturnType<typeof collectOrtRuntimeDiagnostics>> | undefined;
       try {
         nextEvaluator = await loadRetirableResource(async () => (uninstalled = await createFallback()), fallbackSignal);
-        if (!loadCancelled() && runtime === 'onnx') diagnostics = await collectOrtRuntimeDiagnostics();
+        if (!loadCancelled()) diagnostics = await collectOrtRuntimeDiagnostics();
         if (loadCancelled()) return false;
         uninstalled = undefined; // mainEvaluator owns it below.
       } finally {
@@ -6085,20 +5952,19 @@ async function loadLc0BackendOwned(loadCancelled: () => boolean, operationSignal
       mainEvaluator = nextEvaluator;
       searcher = new Lc0PuctSearcher(nextEvaluator);
       lc0ServedModelUrl = nextServedModelUrl;
-      el('backend').textContent = `${diagnostics?.describe ?? 'whole-onnx-webgpu'} (main thread)`;
+      el('backend').textContent = `${diagnostics?.describe ?? 'ort'} (main thread)`;
       publishBrowserRuntimeAudit({
         source: 'lc0-analysis-main-thread-fallback',
         surface: 'analysis',
         family: 'lc0',
         engineLabel: 'LC0',
         modelId: 'lc0-default',
-        modelUrl: runtime === LC0_WHOLE_MODEL_WEBGPU_RUNTIME ? LC0_WHOLE_MODEL_MANIFEST_URL : nextServedModelUrl || MODEL_URL,
+        modelUrl: nextServedModelUrl || MODEL_URL,
         requestedRuntime: runtime,
-        resolvedRuntime: runtime === LC0_WHOLE_MODEL_WEBGPU_RUNTIME ? 'whole-onnx-webgpu-main-thread-fallback' : 'ort-main-thread-fallback',
-        manifestUrl: runtime === LC0_WHOLE_MODEL_WEBGPU_RUNTIME ? LC0_WHOLE_MODEL_MANIFEST_URL : undefined,
+        resolvedRuntime: 'ort-main-thread-fallback',
         fallbackReason: (workerError as Error).message,
         searchBudget: `multipv=${multiPv()}`,
-        notes: [diagnostics?.describe ?? 'whole-model runtime is research-only and opt-in'],
+        notes: [diagnostics?.describe ?? 'ort'],
       });
       selectEl('lc0RuntimeSelect').disabled = false;
       if (!duringAnalysis) {
@@ -6172,7 +6038,6 @@ async function init(mountSignal: AbortSignal) {
   window.addEventListener('pagehide', analysisPagehideHandler);
   if (blockedModelOverride) showPhoneLargeNetFallback(true);
   engineProfiles = loadEngineProfiles();
-  installExperimentalLc0RuntimeOption();
   selectEl('lc0RuntimeSelect').value = initialLc0Runtime();
   const storedLastProfile = engineProfiles.find((profile) => profile.name === storageGet(LAST_ENGINE_PROFILE_STORAGE_KEY));
   const lastProfile = storedLastProfile && !profileHasBt4(storedLastProfile.rows) ? storedLastProfile : undefined;
@@ -6196,7 +6061,6 @@ async function init(mountSignal: AbortSignal) {
   renderEngineList();
   wireEvents();
   void refreshPgnDatabaseCollections(activePgnCollectionId, mountSignal);
-  if (!isV0DeployProfile()) void refreshCentipawnHybridManifestStatus();
   const smallLc0 = activeEngineRows().some((row) => row.family === 'lc0' && !isLc0BigNetVariant(row.variant));
   if (!automaticAnalysisAllowed() || (!smallLc0 && !inputEl('autoAnalyze').checked)) {
     el('analyze').toggleAttribute('disabled', false);

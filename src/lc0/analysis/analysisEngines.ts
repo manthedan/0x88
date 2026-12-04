@@ -51,12 +51,8 @@ export interface AnalysisEnginePort {
 }
 
 export interface AnalysisCentipawnConfig {
-  legacyOverride: boolean;
   modelUrl: string;
   metaUrl: string;
-  legacyModelUrl: string;
-  legacyMetaUrl: string;
-  manifestUrl: string;
 }
 
 export interface AnalysisVariantResolvers {
@@ -158,31 +154,22 @@ export function createAnalysisEngines(deps: AnalysisEngineDeps) {
   const centipawnCache = deps.centipawnCache ?? createCentipawnEvaluatorCache(deps.loadCentipawn);
   let centipawnRunKeys = new Set<string>();
 
-  function centipawnRuntimeForVariant(variant: string): 'auto' | 'ort' | 'custom-webgpu' | 'tvmjs-webgpu' {
-    if (variant.endsWith('-ort')) return 'ort';
-    if (variant.endsWith('-custom')) return config.legacyOverride ? 'custom-webgpu' : 'tvmjs-webgpu';
-    return 'auto';
-  }
-
-  function centipawnRuntimeFallbackForVariant(variant: string): boolean {
-    return !variant.endsWith('-custom');
+  function centipawnRuntimeForVariant(variant: string): 'auto' | 'ort' {
+    return variant.endsWith('-ort') ? 'ort' : 'auto';
   }
 
   function centipawnModel(): { modelId: string; onnx: string; meta: string } {
-    return config.legacyOverride
-      ? { modelId: 'bt4-anneal-muon-best', onnx: config.legacyModelUrl, meta: config.legacyMetaUrl }
-      : {
-          modelId: centipawnModelIdForUrls(config.modelUrl, config.metaUrl) ?? config.modelUrl,
-          onnx: config.modelUrl,
-          meta: config.metaUrl,
-        };
+    return {
+      modelId: centipawnModelIdForUrls(config.modelUrl, config.metaUrl) ?? config.modelUrl,
+      onnx: config.modelUrl,
+      meta: config.metaUrl,
+    };
   }
 
   function centipawnEvaluatorCacheKey(variant: string): string {
     const runtime = centipawnRuntimeForVariant(variant);
-    const fallback = centipawnRuntimeFallbackForVariant(variant);
     const model = centipawnModel();
-    return `${runtime}:${fallback ? 'fallback' : 'strict'}:${model.onnx}:${model.meta}:${config.manifestUrl}`;
+    return `${runtime}:${model.onnx}:${model.meta}`;
   }
 
   function centipawnEvaluatorKeysForRows(rows: EngineRow[]): Set<string> {
@@ -205,7 +192,6 @@ export function createAnalysisEngines(deps: AnalysisEngineDeps) {
 
   function centipawnEvaluator(variant: string, multiPv: number): Promise<Evaluator> {
     const runtime = centipawnRuntimeForVariant(variant);
-    const fallback = centipawnRuntimeFallbackForVariant(variant);
     const model = centipawnModel();
     const key = centipawnEvaluatorCacheKey(variant);
     return centipawnCache.get(
@@ -218,12 +204,9 @@ export function createAnalysisEngines(deps: AnalysisEngineDeps) {
           onnx: model.onnx,
           meta: model.meta,
           runtime,
-          manifestUrl: config.manifestUrl,
         },
         options: {
           runtime,
-          manifestUrl: config.manifestUrl,
-          fallback,
           audit: { surface: 'analysis', searchBudget: `multipv=${multiPv}` },
         },
         maxEntries: 4096,
@@ -457,15 +440,13 @@ export function createAnalysisEngines(deps: AnalysisEngineDeps) {
 
   async function analyzeCpuPosition(
     engine: Pick<BrowserUciEngine, 'analyze'>,
-    row: EngineRow,
-    fen: string,
+    _row: EngineRow,
+    _fen: string,
     position: ReturnType<typeof analysisGamePosition>,
     options: BrowserUciAnalysisOptions,
   ) {
-    // The Reckless direct ABI exposes set_fen, not UCI moves.
-    const fenOnly = row.family === 'reckless' && variants.reckless(row.variant).backend === 'browser-api';
     try {
-      return await engine.analyze(fenOnly ? fen : position.fen, { ...options, moves: fenOnly ? undefined : position.moves });
+      return await engine.analyze(position.fen, { ...options, moves: position.moves });
     } catch (error) {
       cpuSessions.invalidate(engine);
       throw error;

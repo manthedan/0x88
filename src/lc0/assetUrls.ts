@@ -83,18 +83,7 @@ function configuredAssetBase(allowModelBaseAlias: boolean): string | undefined {
   return queryAssetBase(allowModelBaseAlias) ?? trustedConfiguredAssetBase(allowModelBaseAlias);
 }
 
-const R2_RESOLVED_PREFIXES = [
-  '/artifacts/sha256/',
-  '/models/',
-  '/berserk/',
-  '/plentychess/',
-  '/stormphrax/',
-  '/viridithas/',
-  '/reckless/',
-  '/stockfish/',
-  '/runtimes/squareformer-tvm-hybrid/',
-  '/runtimes/centipawn-tvmjs-webgpu/',
-];
+const R2_RESOLVED_PREFIXES = ['/artifacts/sha256/', '/models/', '/berserk/', '/plentychess/', '/stormphrax/', '/viridithas/', '/reckless/', '/stockfish/'];
 
 /**
  * Resolve public model/runtime assets. Local development keeps same-origin

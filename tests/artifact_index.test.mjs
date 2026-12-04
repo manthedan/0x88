@@ -23,8 +23,6 @@ const UNTRACKED_ALLOWLIST = [
   // Reckless WASM binaries and the extracted NNUE: built locally by
   // `npm run reckless:build-release`; only its manifest and source archives are committed.
   /^\/reckless\/[^/]+\.(wasm|nnue)$/,
-  // Research-only Lc0 TVMJS runtime directory, staged locally.
-  /^\/runtimes\/lc0-tvmjs-webgpu\/$/,
 ];
 
 const toPath = (url) => `public${url.replace(/\/$/, '')}`;

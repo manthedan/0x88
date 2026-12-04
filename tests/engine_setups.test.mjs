@@ -223,11 +223,11 @@ for (const action of ['add', 'change']) {
   });
 }
 
-test('normal saved setups cannot activate developer-only runtimes, including on restore/import', () => {
+test('saved setups always normalize to ORT ONNX, including on restore/import', () => {
   for (const runtime of ['onnx', 'hybrid-wgsl-heads', 'hybrid-ort-heads', 'whole-onnx-webgpu']) {
     assert.equal(engineSetupRuntime(runtime, false), 'onnx');
+    assert.equal(engineSetupRuntime(runtime, true), 'onnx');
   }
-  assert.equal(engineSetupRuntime('hybrid-wgsl-heads', true), 'hybrid-wgsl-heads');
   const [research] = normalizeEngineProfiles([profile('Research', { lc0Runtime: 'hybrid-wgsl-heads' })], sanitize);
   assert.equal(engineSetupRuntime(research.lc0Runtime, false), 'onnx');
 });

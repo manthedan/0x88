@@ -6,7 +6,7 @@
   "distributionPolicyPath": "docs/engine_artifact_distribution.md",
   "notes": [
     "Generated from the per-artifact manifests; do not edit by hand. generatedAt is the newest generatedAt among the input manifests, so regeneration is deterministic.",
-    "URLs are public paths. Production builds resolve /models/, engine-directory and Centipawn TVMJS runtime paths against the artifact host (R2_RESOLVED_PREFIXES in src/lc0/assetUrls.ts; VITE_LC0_BROWSER_ASSET_BASE_URL=https://assets.0x88.app in netlify.toml). The R2 publication history is in public/releases/.",
+    "URLs are public paths. Production builds resolve /models/ and engine-directory paths against the artifact host (R2_RESOLVED_PREFIXES in src/lc0/assetUrls.ts; VITE_LC0_BROWSER_ASSET_BASE_URL=https://assets.0x88.app in netlify.toml). The active R2 release manifest is in public/releases/.",
     "deploymentStatus describes a clean checkout, derived from .gitignore: tracked-deployable = every listed file is committed; tracked-manifest-ignored-blobs = the manifest (and any source archives) are committed but the listed binaries or model blobs are gitignored and must be built, staged (npm run lc0:prepare-model-assets) or fetched from the artifact host; ignored-local-artifacts = nothing listed is committed."
   ],
   "entries": [
@@ -122,36 +122,6 @@
         "/models/maia3/maia3_simplified.onnx"
       ],
       "notes": "Play and the Analysis Human tab load the graph-rewritten QDQ8 file by default and fall back to the plain QDQ8 file, then the upstream fp16 file."
-    },
-    {
-      "id": "centipawn-tvmjs-webgpu-v2",
-      "family": "centipawn",
-      "uiLabel": "Centipawn · TVMJS (old model)",
-      "status": "historical-research",
-      "versionOrSource": "bt4-soap-rem-c19000-final f32 v2-shape-k16 (TVM v0.26.dev0-6-g94398e51f-dirty)",
-      "deploymentStatus": "tracked-deployable",
-      "manifestUrl": "/runtimes/centipawn-tvmjs-webgpu/bt4-soap-rem-c19000-final/f32/v2-shape-k16/manifest.json",
-      "primaryUrls": [
-        "/runtimes/centipawn-tvmjs-webgpu/bt4-soap-rem-c19000-final/f32/v2-shape-k16/tvmjs.bundle.js",
-        "/runtimes/centipawn-tvmjs-webgpu/bt4-soap-rem-c19000-final/f32/v2-shape-k16/tvmjs_runtime.wasm",
-        "/runtimes/centipawn-tvmjs-webgpu/bt4-soap-rem-c19000-final/f32/v2-shape-k16/bt4-soap-rem-c19000-final.batch16.f32.webgpu.tvmjs-wasm.probe.tvmjs.wasm",
-        "/runtimes/centipawn-tvmjs-webgpu/bt4-soap-rem-c19000-final/f32/v2-shape-k16/bt4-soap-rem-c19000-final.batch16.f32.webgpu.tvmjs-wasm.probe.json",
-        "/runtimes/centipawn-tvmjs-webgpu/bt4-soap-rem-c19000-final/f32/v2-shape-k16/tvm-vector-size-storage-rewrite.patch"
-      ],
-      "notes": "Retained TVMJS WebGPU runtime for bt4-soap-rem-c19000-final only; incompatible with s4fix-v-ema and not selected by the served model."
-    },
-    {
-      "id": "lc0-tvmjs-webgpu",
-      "family": "lc0",
-      "uiLabel": "Lc0 TVMJS whole-model WebGPU",
-      "status": "research-only",
-      "versionOrSource": "TVMJS exports for t1 and BT4-it332 when locally staged",
-      "deploymentStatus": "ignored-local-artifacts",
-      "manifestUrl": null,
-      "primaryUrls": [
-        "/runtimes/lc0-tvmjs-webgpu/"
-      ],
-      "notes": "Source and tooling are in the repository, but public/runtimes/lc0-tvmjs-webgpu/ is gitignored and no runtime artifacts are committed. Not in the stable runtime registry."
     },
     {
       "id": "stockfish-19.0.1",

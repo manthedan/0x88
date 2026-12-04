@@ -3,9 +3,7 @@ import { test } from 'node:test';
 import * as v from 'valibot';
 import { ChessComArchivesResponseSchema, ChessComGamesResponseSchema } from '../src/lc0/gameImportSchema.ts';
 import { Lc0ArtifactChannelManifestSchema, Lc0ArtifactReleaseManifestSchema, Lc0ModelManifestSchema } from '../src/lc0/modelManifestSchema.ts';
-import { WholeOnnxRuntimeManifestSchema } from '../src/lc0/wholeOnnxRuntimeManifestSchema.ts';
 import { SquareFormerMetaSchema } from '../src/nn/squareFormerMetaSchema.ts';
-import { TvmjsManifestSchema } from '../src/nn/tvmjsManifestSchema.ts';
 
 function assertValiError(fn, fieldPattern) {
   try {
@@ -168,101 +166,7 @@ test('chess.com games response rejects wrong primitive types', () => {
   assertValiError(() => v.parse(ChessComGamesResponseSchema, { games: 'none' }), /games/);
 });
 
-// --- TvmjsManifest (shape from public/runtimes/centipawn-tvmjs-webgpu/.../manifest.json) ---
-
-function tvmjsManifestPayload() {
-  return {
-    schema: 'lc0_browser.lc0_tvmjs_webgpu_bundle.v1',
-    modelFamily: 'bt4-soap-rem-c19000-final',
-    dtype: 'f32',
-    version: 'v1',
-    target: 'webgpu',
-    hostTarget: { kind: 'llvm', mtriple: 'wasm32-unknown-unknown-wasm' },
-    generatedAt: '2026-06-10T00:39:00.430Z',
-    requiredFeatures: ['webgpu'],
-    runtime: {
-      tvmjsBundle: 'tvmjs.bundle.js',
-      tvmjsRuntimeWasm: 'tvmjs_runtime.wasm',
-      note: 'TVMJS/WebGPU whole-model export bundle.',
-    },
-    compilerProvenance: { gitCommit: '15b1d983938403e8f608e934e70c3693a9cf7d0a' },
-    models: [{ batch: 16, wasm: 'model.batch16.tvmjs.wasm', probe: 'model.batch16.json', bytes: 123456, sha256: 'a'.repeat(64) }],
-    files: [
-      { path: 'tvmjs.bundle.js', bytes: 654321, sha256: 'b'.repeat(64) },
-      { path: 'model.batch16.tvmjs.wasm', bytes: 123456, sha256: 'a'.repeat(64) },
-    ],
-  };
-}
-
-test('tvmjs manifest parses a realistic payload with extra fields', () => {
-  const payload = tvmjsManifestPayload();
-  assert.deepEqual(v.parse(TvmjsManifestSchema, payload), payload);
-});
-
-test('tvmjs manifest rejects missing required fields and wrong primitive types', () => {
-  const noSchema = tvmjsManifestPayload();
-  delete noSchema.schema;
-  assertValiError(() => v.parse(TvmjsManifestSchema, noSchema), /schema/);
-  const noTarget = tvmjsManifestPayload();
-  delete noTarget.target;
-  assertValiError(() => v.parse(TvmjsManifestSchema, noTarget), /target/);
-  const badBatch = tvmjsManifestPayload();
-  badBatch.models = [{ batch: '16', wasm: 'model.wasm' }];
-  assertValiError(() => v.parse(TvmjsManifestSchema, badBatch), /batch/);
-  const badFeatures = tvmjsManifestPayload();
-  badFeatures.requiredFeatures = 'webgpu';
-  assertValiError(() => v.parse(TvmjsManifestSchema, badFeatures), /requiredFeatures/);
-});
-
-// --- WholeOnnxRuntimeManifest (shape from public/runtimes/lc0-tvmjs-webgpu/.../v3-detached/manifest.json) ---
-
-function wholeOnnxManifestPayload() {
-  return {
-    schema: 'lc0_browser.lc0_tvmjs_webgpu_bundle.v1',
-    modelFamily: 't1-256x10-distilled-swa-2432500',
-    dtype: 'f16',
-    target: 'webgpu',
-    requiredFeatures: ['webgpu', 'shader-f16'],
-    runtime: { tvmjsBundle: 'tvmjs.bundle.js', tvmjsRuntimeWasm: 'tvmjs_runtime.wasm', note: 'extra runtime note' },
-    parameterStrategy: {
-      current: 'detached-tensor-cache',
-      note: 'Weights live only in the tensor-cache sidecar.',
-      tensorCacheApis: { browserFetchTensorCache: 'tvm.fetchTensorCache' },
-    },
-    tensorCache: {
-      manifest: 'tensor-cache/tensor-cache.json',
-      directory: 'tensor-cache',
-      shardCount: 2,
-      totalBytes: 40216834,
-      files: ['tensor-cache/params_shard_0.bin', 'tensor-cache/params_shard_1.bin'],
-    },
-    compilerProvenance: { gitDirty: true, emscripten: { emcc: 'emcc' } },
-    models: [{ batch: 8, wasm: 't1.batch8.tvmjs.wasm', probe: 't1.batch8.json', bytes: 1000, sha256: 'c'.repeat(64) }],
-    files: [{ path: 'tvmjs.bundle.js', bytes: 2000, sha256: 'd'.repeat(64) }],
-  };
-}
-
-test('whole-onnx runtime manifest parses a realistic payload with extra fields', () => {
-  const payload = wholeOnnxManifestPayload();
-  assert.deepEqual(v.parse(WholeOnnxRuntimeManifestSchema, payload), payload);
-});
-
-test('whole-onnx runtime manifest rejects missing models and malformed entries', () => {
-  const noModels = wholeOnnxManifestPayload();
-  delete noModels.models;
-  assertValiError(() => v.parse(WholeOnnxRuntimeManifestSchema, noModels), /models/);
-  const noWasm = wholeOnnxManifestPayload();
-  noWasm.models = [{ batch: 8 }];
-  assertValiError(() => v.parse(WholeOnnxRuntimeManifestSchema, noWasm), /wasm/);
-  const badRuntime = wholeOnnxManifestPayload();
-  badRuntime.runtime = { tvmjsBundle: 42 };
-  assertValiError(() => v.parse(WholeOnnxRuntimeManifestSchema, badRuntime), /tvmjsBundle/);
-  const badFile = wholeOnnxManifestPayload();
-  badFile.files = [{ sha256: 'd'.repeat(64) }];
-  assertValiError(() => v.parse(WholeOnnxRuntimeManifestSchema, badFile), /path/);
-});
-
-// --- SquareFormerMeta (shape from public/models/bt4_anneal_muon_best.meta.json) ---
+// --- SquareFormerMeta (shape from public/models/s4fix_v_ema.meta.json) ---
 
 function squareFormerMetaPayload() {
   return {

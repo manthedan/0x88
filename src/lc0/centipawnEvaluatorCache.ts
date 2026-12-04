@@ -1,10 +1,17 @@
 import type { createBrowserSquareformerRuntimeEvaluator } from '../nn/browserRuntimeEvaluator.ts';
-import { CachedEvaluator } from '../nn/evaluator.ts';
-import { disposeEvaluator } from '../nn/runtimeFallbackEvaluator.ts';
+import { CachedEvaluator, type Evaluator } from '../nn/evaluator.ts';
 import { squareformerModelSettings } from '../nn/runtimeRegistry.ts';
 import { loadRetirableResource } from './arenaResourceLoad.ts';
 import { CENTIPAWN_NET_HISTORY_POSITIONS } from './engineCatalog.ts';
 import { trackEngineRetirement } from './engineRetirement.ts';
+
+type DisposableEvaluator = Evaluator & { dispose?: () => Promise<void> | void; destroy?: () => void };
+
+async function disposeEvaluator(evaluator: DisposableEvaluator | undefined): Promise<void> {
+  if (!evaluator) return;
+  if (typeof evaluator.dispose === 'function') await evaluator.dispose();
+  else if (typeof evaluator.destroy === 'function') evaluator.destroy();
+}
 
 type Loader = typeof createBrowserSquareformerRuntimeEvaluator;
 type Request = {
@@ -52,8 +59,6 @@ export function createCentipawnEvaluatorCache(load: Loader) {
             console.info(`[lc0-${request.options?.audit?.surface}] loaded Centipawn evaluator`, {
               requestedRuntime: loaded.requestedRuntime,
               resolvedRuntime: loaded.resolvedRuntime,
-              runtimeConfigId: loaded.runtimeConfigId,
-              manifestUrl: loaded.manifestUrl,
               fallbackReason: loaded.fallbackReason,
             });
             const cached = new CachedEvaluator(loaded.evaluator, {

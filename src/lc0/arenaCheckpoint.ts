@@ -24,9 +24,6 @@ export const ARENA_CONTROL_IDS = [
   'lc0RuntimeSelect',
   'lc0BatchSizeInput',
   'lc0BatchPipelineDepthInput',
-  'lc0InputBackendSelect',
-  'lc0EncoderKernelSelect',
-  'lc0LegalPriorsSelect',
 ] as const;
 export type ArenaControls = Record<(typeof ARENA_CONTROL_IDS)[number], string>;
 

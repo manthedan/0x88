@@ -18,7 +18,7 @@ test('engine artifacts use revalidating HTTP cache entries for aliases and match
   const loader = createEngineArtifactLoader({});
   await loader.bytes('/reckless/local.wasm');
   assert.deepEqual(seen, [['/reckless/local.wasm', 'default', 'cors', 'same-origin']]);
-  for (const file of ['emscriptenUciEngine.ts', 'recklessWasiWorker.ts', 'recklessBrowserApiWorker.ts', 'stockfishEngine.ts']) {
+  for (const file of ['emscriptenUciEngine.ts', 'recklessWasiWorker.ts', 'stockfishEngine.ts']) {
     const source = readFileSync(new URL(`../src/lc0/${file}`, import.meta.url), 'utf8');
     assert.doesNotMatch(source, /cache:\s*['"]force-cache['"]/, file);
     assert.match(source, /engineArtifact/, `${file} must use the shared verified loader`);

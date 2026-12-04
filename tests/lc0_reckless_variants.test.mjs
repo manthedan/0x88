@@ -4,7 +4,6 @@ import {
   checkRecklessVariantAsset,
   defaultRecklessVariantKey,
   normalizeRecklessVariant,
-  RECKLESS_BROWSER_API_SIMD_EXTERNAL_VARIANT,
   RECKLESS_FULL_VARIANT,
   RECKLESS_LITE_VARIANT,
   RECKLESS_RELAXED_SIMD_VARIANT,
@@ -39,11 +38,9 @@ test('Reckless variant aliases keep full SIMD explicit and scalar as fallback', 
 });
 
 test('Reckless external NNUE prototype stays explicit and uses the WASI backend', async () => {
-  assert.equal(RECKLESS_WASI_SIMD_EXTERNAL_VARIANT.backend, undefined);
   assert.equal(RECKLESS_WASI_SIMD_EXTERNAL_VARIANT.wasmUrl, '/reckless/reckless-simd128-external.wasm');
   assert.equal(RECKLESS_WASI_SIMD_EXTERNAL_VARIANT.nnueUrl, '/reckless/reckless-v60-7f587dfb.nnue');
   assert.equal(RECKLESS_WASI_SIMD_EXTERNAL_VARIANT.nnueExpectedBytes, RECKLESS_V60_NNUE_BYTES);
-  assert.equal(RECKLESS_BROWSER_API_SIMD_EXTERNAL_VARIANT.nnueExpectedBytes, RECKLESS_V60_NNUE_BYTES);
   assert.equal(recklessVariantFromParams(new URLSearchParams('reckless=persistent-external')), RECKLESS_WASI_SIMD_EXTERNAL_VARIANT);
   assert.notEqual(defaultRecklessVariantKey(), 'wasi-simd-external');
   assert.equal(await resolveDefaultRecklessVariantAssetFallback(RECKLESS_WASI_SIMD_EXTERNAL_VARIANT, false), RECKLESS_WASI_SIMD_EXTERNAL_VARIANT);

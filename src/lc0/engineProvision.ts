@@ -38,7 +38,7 @@ function cpuEngineDefaults(options: CpuEngineProvisionOptions): { depth: number;
 }
 
 export function recklessCacheKey(variant: RecklessVariant): string {
-  return `${variant.key}:${variant.wasmUrl}:${variant.nnueUrl ?? ''}:${variant.nnueExpectedBytes ?? ''}:${variant.backend ?? 'wasi'}`;
+  return `${variant.key}:${variant.wasmUrl}:${variant.nnueUrl ?? ''}:${variant.nnueExpectedBytes ?? ''}:wasi`;
 }
 
 export function viridithasCacheKey(variant: ViridithasVariant): string {
@@ -59,7 +59,6 @@ export function stormphraxCacheKey(variant: StormphraxVariant): string {
 
 export function createRecklessEngine(variant: RecklessVariant, onStatus?: () => void, options: CpuEngineProvisionOptions = {}): RecklessEngine {
   return new RecklessEngine(cpuEngineDefaults(options), variant.wasmUrl, {
-    backend: variant.backend ?? 'wasi',
     nnueUrl: variant.nnueUrl,
     nnueExpectedBytes: variant.nnueExpectedBytes,
     ...(onStatus ? { onStatus } : {}),

@@ -149,7 +149,7 @@ test('Analysis recovers from either message order and switches replacement worke
 // Leaving Analysis mid-load: Svelte removes the page's DOM before the mount cleanup dispatches
 // DISPOSE, which cancels the running operation. That cancel must not throw on the missing
 // elements, and must still stop the worker search and big-net inits.
-function cancelController({ page, hybrid = false, reload = false }) {
+function cancelController({ page, reload = false }) {
   const slice = (start, end) => {
     const first = source.indexOf(start);
     const last = source.indexOf(end, first);
@@ -177,14 +177,13 @@ function cancelController({ page, hybrid = false, reload = false }) {
     if (!page) mountAbort.abort();
     const analysisOperations = new Map([[1, operation]]);
     let analysisAbort = reload ? null : operation, analysisReloadAbort = reload ? operation : null;
-    let activeWorkerSearchId = 7, workerSearchWarm = !hybrid, workerRuntime = hybrid ? 'hybrid-small' : 'onnx';
+    let activeWorkerSearchId = 7;
     let searchWorker = worker;
     const ANALYSIS_BIG_NET_KEYS = ['bt4', 't3'];
     const peekBigNetSearcher = (key) => ({ cancel: () => calls.push('cancel ' + key) });
     // The engine host's run pins; the rest of the host is not reached by a cancel.
     const engines = { retireAnalysisRunCentipawnKeys: () => calls.push('retire centipawn') };
     const disposeRuntimeResources = () => { calls.push('dispose runtime'); analysisAbort = null; };
-    const resetSearchWorker = (reason) => { calls.push('reset worker: ' + reason); searchWorker = null; activeWorkerSearchId = null; };
     ${slice('function modelProgressEl(', 'const loadingProgressItems')}
     ${slice('function renderLoadingProgressItems(', 'function showModelProgress(')}
     ${slice('function hideModelProgress(', 'function storageGet(')}
@@ -194,15 +193,7 @@ function cancelController({ page, hybrid = false, reload = false }) {
   `,
     { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
   );
-  const api = new Function('document', 'page', 'operation', 'worker', 'calls', 'hybrid', 'reload', code)(
-    document,
-    page,
-    controller,
-    searchWorker,
-    calls,
-    hybrid,
-    reload,
-  );
+  const api = new Function('document', 'page', 'operation', 'worker', 'calls', 'reload', code)(document, page, controller, searchWorker, calls, reload);
   return { ...api, posted, calls, controller };
 }
 
@@ -217,10 +208,7 @@ test('leaving Analysis mid-search cancels the worker search and big nets without
   assert.equal(api.searchProgressByEngine.size, 0);
 });
 
-test('leaving Analysis during hybrid init or a backend reload releases the engines without the page', () => {
-  const hybrid = cancelController({ page: null, hybrid: true });
-  assert.doesNotThrow(() => hybrid.cancel());
-  assert.deepEqual(hybrid.calls, ['retire centipawn', 'reset worker: LC0 hybrid worker initialization cancelled', 'cancel bt4', 'cancel t3']);
+test('leaving Analysis during a backend reload releases the engines without the page', () => {
   const reload = cancelController({ page: null, reload: true });
   assert.doesNotThrow(() => reload.cancel());
   assert.deepEqual(reload.calls, ['dispose runtime']);
@@ -238,9 +226,9 @@ test('a cancel on the mounted page still updates its controls and status', () =>
   });
   const page = new Map(['message', 'analyze', 'stop', 'backend', 'lc0RuntimeSelect', 'downloadProgress'].map((id) => [id, node()]));
   page.get('message').textContent = 'Freeing memory…';
-  const api = cancelController({ page, hybrid: true });
+  const api = cancelController({ page, reload: true });
   api.cancel();
-  assert.equal(page.get('message').textContent, 'Analysis stopped during LC0 hybrid backend initialization.');
+  assert.equal(page.get('message').textContent, 'Analysis stopped during LC0 backend reload.');
   assert.equal(page.get('analyze').toggled.disabled, false);
   assert.equal(page.get('stop').toggled.disabled, true);
   assert.equal(page.get('lc0RuntimeSelect').disabled, false);

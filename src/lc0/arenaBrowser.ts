@@ -95,14 +95,8 @@ import { createBrowserDom, htmlEscape } from './browserDom.ts';
 import {
   type BrowserLc0Runtime,
   boundedIntValue,
-  lc0EncoderLayers as browserLc0EncoderLayers,
   lc0RuntimeLabel as browserLc0RuntimeLabel,
-  lc0WholeModelPhysicalBatch as browserLc0WholeModelPhysicalBatch,
-  lc0WholeModelRuntimeRequested as browserLc0WholeModelRuntimeRequested,
-  lc0WholeModelTensorCache as browserLc0WholeModelTensorCache,
   initialLc0Runtime as initialBrowserLc0Runtime,
-  installExperimentalLc0RuntimeOption as installBrowserLc0RuntimeOption,
-  LC0_WHOLE_MODEL_WEBGPU_RUNTIME,
   normalizeLc0Runtime,
 } from './browserLc0Runtime.ts';
 import type { BrowserUciEngine } from './browserUciEngine.ts';
@@ -162,7 +156,6 @@ import { awaitEngineRetirements, trackEngineRetirement } from './engineRetiremen
 import { engineVariantMenuLabel } from './engineVariantLabels.ts';
 import { arenaComparisonStatus, arenaLaneOutput, compareArenaEvals, evalPercent, searchAgeLabel } from './evalCompare.ts';
 import { GameTree } from './gameTree.ts';
-import { type Lc0WebEncoderKernelVariant, type Lc0WebExecutionFootprint, Lc0WebHybridEvaluator } from './hybridEvaluator.ts';
 import { requestLargeNetDownloadConsent, showPhoneLargeNetFallback } from './largeNetConsent.ts';
 import { inspectLargeNetDownload } from './largeNetDownload.ts';
 import { createBrowserSquareformerRuntimeEvaluator, createLc0OnnxEvaluatorFromUrl } from './lazyOrtEvaluators.ts';
@@ -236,7 +229,6 @@ import {
   viridithasVariantByKey,
   viridithasVariantFromParams,
 } from './viridithasVariants.ts';
-import { Lc0WholeOnnxWebgpuEvaluator } from './wholeOnnxWebgpuEvaluator.ts';
 import { showWorkerDeviceWarning } from './workerDeviceRecovery.ts';
 
 let ortRuntime: typeof import('../nn/ortRuntime.ts') | undefined;
@@ -371,35 +363,16 @@ const { modelUrl: MODEL_URL, deviceSelection: LC0_DEVICE_MODEL_SELECTION } = lc0
   resolvePublicAssetUrl,
 );
 let arenaLc0ServedModelUrl = '';
-const DEFAULT_PACK_URL = resolvePublicAssetUrl('/models/lc0/t1-256x10-distilled-swa-2432500.batch8.f16.lc0web/model.lc0web.json');
-const PACK_URL = isV0DeployProfile() ? DEFAULT_PACK_URL : resolvePublicAssetUrl(params.get('pack') ?? params.get('modelPack') ?? DEFAULT_PACK_URL);
 const DEFAULT_CENTIPAWN_MODEL_URL = '/models/s4fix_v_ema.onnx';
 const DEFAULT_CENTIPAWN_META_URL = '/models/s4fix_v_ema.meta.json';
-const LEGACY_CENTIPAWN_MODEL_URL = '/models/bt4_anneal_muon_best.onnx';
-const LEGACY_CENTIPAWN_META_URL = '/models/bt4_anneal_muon_best.meta.json';
-const DEFAULT_CENTIPAWN_TVMJS_MANIFEST_URL = '/runtimes/centipawn-tvmjs-webgpu/bt4-soap-rem-c19000-final/f32/v2-shape-k16/manifest.json';
-const LEGACY_CENTIPAWN_HYBRID_MANIFEST_URL = '/runtimes/squareformer-tvm-hybrid/bt4-anneal-muon-best/v1/manifest.json';
-const DEFAULT_LC0_WHOLE_MODEL_MANIFEST_URL = '/runtimes/lc0-' + 'tvm' + 'js-webgpu/t1-256x10-distilled-swa-2432500/f16/v1/manifest.json';
 const CENTIPAWN_MODEL_URL = resolvePublicAssetUrl(
   isV0DeployProfile() ? DEFAULT_CENTIPAWN_MODEL_URL : (params.get('centipawnModel') ?? params.get('centipawnOnnx') ?? DEFAULT_CENTIPAWN_MODEL_URL),
 );
 const CENTIPAWN_META_URL = resolvePublicAssetUrl(
   isV0DeployProfile() ? DEFAULT_CENTIPAWN_META_URL : (params.get('centipawnMeta') ?? DEFAULT_CENTIPAWN_META_URL),
 );
-const LEGACY_CENTIPAWN_RESOLVED_MODEL_URL = resolvePublicAssetUrl(params.get('tinyModel') ?? params.get('tinyOnnx') ?? LEGACY_CENTIPAWN_MODEL_URL);
-const LEGACY_CENTIPAWN_RESOLVED_META_URL = resolvePublicAssetUrl(params.get('tinyMeta') ?? LEGACY_CENTIPAWN_META_URL);
-const LEGACY_CENTIPAWN_OVERRIDE =
-  !isV0DeployProfile() && (params.has('tinyModel') || params.has('tinyOnnx') || params.has('tinyMeta') || params.has('tinyManifest'));
-const CENTIPAWN_HYBRID_MANIFEST_URL =
-  params.get('centipawnManifest') ??
-  params.get('manifest') ??
-  params.get('manifestUrl') ??
-  params.get('tinyManifest') ??
-  (LEGACY_CENTIPAWN_OVERRIDE ? LEGACY_CENTIPAWN_HYBRID_MANIFEST_URL : DEFAULT_CENTIPAWN_TVMJS_MANIFEST_URL);
-const LC0_WHOLE_MODEL_MANIFEST_URL =
-  params.get('wholeModelManifest') ?? params.get('wholeModelManifestUrl') ?? params.get('tvm' + 'jsManifest') ?? DEFAULT_LC0_WHOLE_MODEL_MANIFEST_URL;
 type Lc0ArenaRuntime = BrowserLc0Runtime;
-type Lc0ArenaPreset = 'stable' | 'benchmarked-small' | 'custom';
+type Lc0ArenaPreset = 'stable' | 'custom';
 const REQUESTED_RECKLESS_EXPLICIT = hasExplicitRecklessVariant(params);
 let REQUESTED_RECKLESS_VARIANT = recklessVariantFromParams(params);
 const REQUESTED_VIRIDITHAS_EXPLICIT = hasExplicitViridithasVariant(params);
@@ -520,7 +493,6 @@ const centipawnCache = createCentipawnEvaluatorCache(async (spec, options) => {
   centipawnUsedOrt ||= loaded.resolvedRuntime.endsWith('ort');
   return loaded;
 });
-let centipawnHybridManifestStatus: 'unknown' | 'present' | 'missing' = 'unknown';
 const ARENA_BIG_NET_KEYS: readonly BigNetKey[] = ['bt4', 't3'];
 const arenaDownloadApprovals = new Set<BigNetKey>();
 const arenaRunDownloads = new Set<BigNetKey>();
@@ -778,57 +750,26 @@ function clearArenaSearchProgress(engineId: string): void {
   renderEngineOutputs();
 }
 
-function centipawnRuntimeForVariant(variant: string): 'auto' | 'ort' | 'custom-webgpu' | 'tvmjs-webgpu' {
-  if (variant.endsWith('-ort')) return 'ort';
-  if (variant.endsWith('-custom')) return LEGACY_CENTIPAWN_OVERRIDE ? 'custom-webgpu' : 'tvmjs-webgpu';
-  return 'auto';
-}
-
-function centipawnRuntimeFallbackForVariant(variant: string): boolean {
-  return !variant.endsWith('-custom');
+function centipawnRuntimeForVariant(variant: string): 'auto' | 'ort' {
+  return variant.endsWith('-ort') ? 'ort' : 'auto';
 }
 
 function centipawnHybridManifestStatusText(): string {
-  if (!LEGACY_CENTIPAWN_OVERRIDE) return 'Centipawn s4fix-v-ema · ORT Web only';
-  if (centipawnHybridManifestStatus === 'present') return `Centipawn TVMJS bundle present (${CENTIPAWN_HYBRID_MANIFEST_URL})`;
-  if (centipawnHybridManifestStatus === 'missing') return `Centipawn TVMJS bundle missing; auto uses ORT fallback (${CENTIPAWN_HYBRID_MANIFEST_URL})`;
-  return `Centipawn TVMJS bundle checking (${CENTIPAWN_HYBRID_MANIFEST_URL})`;
-}
-
-async function refreshCentipawnHybridManifestStatus(mountSignal = mountAbort.signal): Promise<void> {
-  if (!LEGACY_CENTIPAWN_OVERRIDE) return;
-  let status: typeof centipawnHybridManifestStatus;
-  try {
-    const res = await fetch(resolvePublicAssetUrl(CENTIPAWN_HYBRID_MANIFEST_URL), { method: 'HEAD', cache: 'no-store' });
-    status = res.ok ? 'present' : 'missing';
-  } catch {
-    status = 'missing';
-  }
-  if (isStaleMount(mountSignal)) return;
-  centipawnHybridManifestStatus = status;
-  if (centipawnHybridManifestStatus === 'missing') {
-    for (const row of activeSeatRows()) {
-      if (row.family === 'centipawn' && row.variant === 'bt4-custom') row.variant = 'bt4-auto';
-    }
-  }
-  void renderRuntimeBadge();
+  return 'Centipawn s4fix-v-ema · ORT Web only';
 }
 
 function centipawnModel(): { modelId: string; onnx: string; meta: string } {
-  return LEGACY_CENTIPAWN_OVERRIDE
-    ? { modelId: 'bt4-anneal-muon-best', onnx: LEGACY_CENTIPAWN_RESOLVED_MODEL_URL, meta: LEGACY_CENTIPAWN_RESOLVED_META_URL }
-    : {
-        modelId: centipawnModelIdForUrls(CENTIPAWN_MODEL_URL, CENTIPAWN_META_URL) ?? CENTIPAWN_MODEL_URL,
-        onnx: CENTIPAWN_MODEL_URL,
-        meta: CENTIPAWN_META_URL,
-      };
+  return {
+    modelId: centipawnModelIdForUrls(CENTIPAWN_MODEL_URL, CENTIPAWN_META_URL) ?? CENTIPAWN_MODEL_URL,
+    onnx: CENTIPAWN_MODEL_URL,
+    meta: CENTIPAWN_META_URL,
+  };
 }
 
 function centipawnEvaluatorCacheKey(variant: string): string {
   const runtime = centipawnRuntimeForVariant(variant);
-  const fallback = centipawnRuntimeFallbackForVariant(variant);
   const model = centipawnModel();
-  return `${runtime}:${fallback ? 'fallback' : 'strict'}:${model.onnx}:${model.meta}:${CENTIPAWN_HYBRID_MANIFEST_URL}`;
+  return `${runtime}:${model.onnx}:${model.meta}`;
 }
 
 function activeCentipawnEvaluatorKeys(): Set<string> {
@@ -841,7 +782,6 @@ function activeCentipawnEvaluatorKeys(): Set<string> {
 
 function centipawnEvaluator(variant: string, signal?: AbortSignal): Promise<Evaluator> {
   const runtime = centipawnRuntimeForVariant(variant);
-  const fallback = centipawnRuntimeFallbackForVariant(variant);
   const model = centipawnModel();
   const key = centipawnEvaluatorCacheKey(variant);
   const loading = centipawnCache.get(
@@ -854,13 +794,10 @@ function centipawnEvaluator(variant: string, signal?: AbortSignal): Promise<Eval
         onnx: model.onnx,
         meta: model.meta,
         runtime,
-        manifestUrl: CENTIPAWN_HYBRID_MANIFEST_URL,
       },
       options: {
         params,
         runtime,
-        manifestUrl: CENTIPAWN_HYBRID_MANIFEST_URL,
-        fallback,
         audit: { surface: 'arena', searchBudget: 'visits=seat strength' },
       },
       maxEntries: arenaCacheEntries(),
@@ -887,39 +824,15 @@ function selectedLc0Runtime(): Lc0ArenaRuntime {
   return normalizeLc0Runtime(selectEl('lc0RuntimeSelect').value);
 }
 
-function lc0WholeModelRuntimeRequested(): boolean {
-  return browserLc0WholeModelRuntimeRequested(params);
-}
-
-function installExperimentalLc0RuntimeOption(_force = false): void {
-  installBrowserLc0RuntimeOption(selectEl('lc0RuntimeSelect'));
-}
-
 function normalizeLc0Preset(value: string | null): Lc0ArenaPreset {
-  if (isV0DeployProfile() && value === 'benchmarked-small') return 'stable';
-  return value === 'benchmarked-small' || value === 'custom' ? value : 'stable';
-}
-
-function installLc0PresetOptions(): void {
-  if (!isV0DeployProfile()) return;
-  selectEl('lc0PresetSelect').querySelector('option[value="benchmarked-small"]')?.remove();
+  return value === 'custom' ? 'custom' : 'stable';
 }
 
 function inferredLc0Preset(): Lc0ArenaPreset {
   if (isV0DeployProfile()) return 'stable';
   const explicit = params.get('lc0Preset') ?? params.get('preset');
   if (explicit) return normalizeLc0Preset(explicit);
-  const requestedRuntime = normalizeLc0Runtime(params.get('lc0Runtime') ?? params.get('runtime'));
-  if (requestedRuntime === LC0_WHOLE_MODEL_WEBGPU_RUNTIME || lc0WholeModelRuntimeRequested()) return 'benchmarked-small';
-  if (
-    requestedRuntime !== 'onnx' ||
-    params.has('inputBackend') ||
-    params.has('encoderKernel') ||
-    params.has('legalPriorsBackend') ||
-    params.has('lc0BatchSize') ||
-    params.has('batchPipelineDepth')
-  )
-    return 'custom';
+  if (params.has('lc0BatchSize') || params.has('batchPipelineDepth')) return 'custom';
   return 'stable';
 }
 
@@ -929,14 +842,10 @@ function selectedLc0Preset(): Lc0ArenaPreset {
 
 function setLc0PresetNote(preset = selectedLc0Preset()): void {
   const note = el('lc0PresetNote');
-  if (preset === 'benchmarked-small') {
-    note.textContent = `Fast preset: LC0 Small via whole-model WebGPU research path, compiled batch ${lc0WholeModelPhysicalBatch()}, search batch ${lc0WholeModelPhysicalBatch()}, pipeline depth 1. Arena budget is set to equal movetime so eval speed can affect strength.`;
-  } else if (preset === 'custom') {
-    note.textContent = 'Custom mode: advanced runtime knobs are open. Only use these for experiments or reproducing old benchmark cells.';
+  if (preset === 'custom') {
+    note.textContent = 'Custom mode: advanced runtime knobs are open.';
   } else {
-    note.textContent = isV0DeployProfile()
-      ? 'Stable deployment: LC0 Small via ORT with WebGPU/WASM fallback.'
-      : 'Stable default: LC0 Small via ORT with WebGPU/WASM fallback. Use the fast preset to test benchmarked eval speed in fixed-time arena games.';
+    note.textContent = 'Stable default: LC0 Small via ORT with WebGPU/WASM fallback.';
   }
 }
 
@@ -944,23 +853,10 @@ function applyLc0Preset(preset: Lc0ArenaPreset, options: { reload?: boolean } = 
   preset = normalizeLc0Preset(preset);
   selectEl('lc0PresetSelect').value = preset;
   const advanced = el('lc0AdvancedRuntime') as HTMLDetailsElement;
-  if (preset === 'benchmarked-small') {
-    installExperimentalLc0RuntimeOption(true);
-    selectEl('lc0RuntimeSelect').value = LC0_WHOLE_MODEL_WEBGPU_RUNTIME;
-    inputEl('lc0BatchSizeInput').value = String(lc0WholeModelPhysicalBatch());
-    inputEl('lc0BatchPipelineDepthInput').value = '1';
-    selectEl('lc0InputBackendSelect').value = 'js';
-    selectEl('lc0EncoderKernelSelect').value = 'hand';
-    selectEl('lc0LegalPriorsSelect').value = 'js';
-    selectEl('budgetModeSelect').value = 'movetime';
-    advanced.open = false;
-  } else if (preset === 'stable') {
+  if (preset === 'stable') {
     selectEl('lc0RuntimeSelect').value = 'onnx';
     inputEl('lc0BatchSizeInput').value = '1';
     inputEl('lc0BatchPipelineDepthInput').value = '1';
-    selectEl('lc0InputBackendSelect').value = 'js';
-    selectEl('lc0EncoderKernelSelect').value = 'hand';
-    selectEl('lc0LegalPriorsSelect').value = 'js';
     advanced.open = false;
   } else {
     advanced.open = true;
@@ -985,10 +881,8 @@ function markLc0PresetCustom(): void {
   setLc0PresetNote('custom');
 }
 
-function lc0ResolvedRuntime(runtime: Lc0ArenaRuntime): string {
-  if (runtime === 'onnx') return 'ort-main-thread';
-  if (runtime === LC0_WHOLE_MODEL_WEBGPU_RUNTIME) return 'whole-onnx-webgpu-research';
-  return `${runtime}-lazy`;
+function lc0ResolvedRuntime(_runtime: Lc0ArenaRuntime): string {
+  return 'ort-main-thread';
 }
 
 function installRuntimeAuditPanel(): void {
@@ -1010,50 +904,6 @@ function lc0RuntimeLabel(runtime = selectedLc0Runtime()): string {
   return browserLc0RuntimeLabel(runtime);
 }
 
-function normalizeLc0InputBackend(value: string | null): 'js' | 'wgsl' | 'wasm' {
-  return value === 'wgsl' || value === 'wasm' ? value : 'js';
-}
-
-function lc0HybridInputBackend(): 'js' | 'wgsl' | 'wasm' {
-  const node = maybeEl('lc0InputBackendSelect') as HTMLSelectElement | null;
-  return normalizeLc0InputBackend(node?.value ?? params.get('inputBackend') ?? params.get('lc0InputBackend'));
-}
-
-function normalizeLc0LegalPriorsBackend(value: string | null): 'js' | 'wasm' | 'gpu' {
-  return value === 'wasm' || value === 'gpu' ? value : 'js';
-}
-
-function lc0HybridLegalPriorsBackend(): 'js' | 'wasm' | 'gpu' {
-  const node = maybeEl('lc0LegalPriorsSelect') as HTMLSelectElement | null;
-  return normalizeLc0LegalPriorsBackend(
-    node?.value ?? params.get('legalPriorsBackend') ?? params.get('lc0LegalPriorsBackend') ?? params.get('hybridLegalPriors'),
-  );
-}
-
-function lc0EncoderLayers(): number {
-  return browserLc0EncoderLayers(params);
-}
-
-function normalizeLc0EncoderKernelVariant(value: string | null): Lc0WebEncoderKernelVariant {
-  return value === 'tvm-packed-f16' || value === 'mixed-tvm-ffn' || value === 'mixed-tvm-ffn-outproj' || value === 'mixed-tvm-ffn-smolgen-project'
-    ? value
-    : 'hand';
-}
-
-function lc0EncoderKernelVariant(): Lc0WebEncoderKernelVariant {
-  const node = maybeEl('lc0EncoderKernelSelect') as HTMLSelectElement | null;
-  return normalizeLc0EncoderKernelVariant(node?.value ?? params.get('encoderKernel') ?? params.get('lc0EncoderKernel') ?? params.get('encoderKernelVariant'));
-}
-
-function lc0HybridConfigLabel(runtime = selectedLc0Runtime()): string {
-  if (runtime === 'onnx') return '';
-  if (runtime === LC0_WHOLE_MODEL_WEBGPU_RUNTIME)
-    return `manifest ${LC0_WHOLE_MODEL_MANIFEST_URL} · physical batch ${lc0WholeModelPhysicalBatch()}${lc0WholeModelTensorCache() ? ' · tensor cache' : ''}`;
-  const legal = lc0HybridLegalPriorsBackend();
-  const effectiveLegal = legal === 'gpu' && runtime !== 'hybrid-wgsl-heads' ? 'js' : legal;
-  return `input ${lc0HybridInputBackend()} · encoder ${lc0EncoderKernelVariant()} · legal ${effectiveLegal}`;
-}
-
 function lc0BatchSize(): number {
   const node = maybeEl('lc0BatchSizeInput') as HTMLInputElement | null;
   return boundedIntValue(node?.value ?? params.get('lc0BatchSize') ?? params.get('batchSize') ?? params.get('batch'), 1, 1, 64);
@@ -1062,14 +912,6 @@ function lc0BatchSize(): number {
 function lc0BatchPipelineDepth(): number {
   const node = maybeEl('lc0BatchPipelineDepthInput') as HTMLInputElement | null;
   return boundedIntValue(node?.value ?? params.get('lc0BatchPipelineDepth') ?? params.get('batchPipelineDepth'), 1, 1, 16);
-}
-
-function lc0WholeModelPhysicalBatch(): number {
-  return browserLc0WholeModelPhysicalBatch(params);
-}
-
-function lc0WholeModelTensorCache(): boolean {
-  return browserLc0WholeModelTensorCache(params);
 }
 
 function intParam(name: string, fallback: number, min: number, max: number): number {
@@ -1133,13 +975,6 @@ function applyArenaQueryParams(): void {
   );
   inputEl('lc0BatchPipelineDepthInput').value = String(
     boundedIntValue(params.get('lc0BatchPipelineDepth') ?? params.get('batchPipelineDepth'), Number(inputEl('lc0BatchPipelineDepthInput').value) || 1, 1, 16),
-  );
-  selectEl('lc0InputBackendSelect').value = normalizeLc0InputBackend(params.get('inputBackend') ?? params.get('lc0InputBackend'));
-  selectEl('lc0EncoderKernelSelect').value = normalizeLc0EncoderKernelVariant(
-    params.get('encoderKernel') ?? params.get('lc0EncoderKernel') ?? params.get('encoderKernelVariant'),
-  );
-  selectEl('lc0LegalPriorsSelect').value = normalizeLc0LegalPriorsBackend(
-    params.get('legalPriorsBackend') ?? params.get('lc0LegalPriorsBackend') ?? params.get('hybridLegalPriors'),
   );
 
   const suite = params.get('openingSuite') ?? params.get('openings') ?? params.get('startingPosition');
@@ -1779,12 +1614,7 @@ function variantOptions(family: EngineFamily): { value: string; label: string; d
       const state = bigNetOptionState(config, peekBigNetSearcher(config.key)?.backend);
       return { ...option, label: `${option.label}${state.suffix}`, disabled: option.disabled || state.disabled };
     });
-  if (family === 'centipawn')
-    return centipawnVariantOptions().map((option) =>
-      option.value === 'bt4-custom' && centipawnHybridManifestStatus === 'missing'
-        ? { ...option, label: `${option.label} (bundle missing)`, disabled: true }
-        : option,
-    );
+  if (family === 'centipawn') return centipawnVariantOptions();
   if (family === 'sf') return stockfishVariantOptions();
   if (family === 'viridithas')
     return availableViridithasVariants().map((v) => {
@@ -2093,11 +1923,6 @@ function refreshSeatControls(): void {
   selectEl('seatB').disabled = running;
   selectEl('lc0PresetSelect').disabled = running || loadingLc0;
   selectEl('lc0RuntimeSelect').disabled = running || loadingLc0;
-  const runtime = selectedLc0Runtime();
-  const hybridControlsDisabled = running || loadingLc0 || (runtime !== 'hybrid-ort-heads' && runtime !== 'hybrid-wgsl-heads');
-  selectEl('lc0InputBackendSelect').disabled = hybridControlsDisabled;
-  selectEl('lc0EncoderKernelSelect').disabled = hybridControlsDisabled;
-  selectEl('lc0LegalPriorsSelect').disabled = hybridControlsDisabled;
   inputEl('lc0BatchSizeInput').disabled = running;
   inputEl('lc0BatchPipelineDepthInput').disabled = running;
   for (const selector of ['.seat-fam', '.seat-var', '.seat-strength', '.seat-remove']) {
@@ -2200,10 +2025,6 @@ function cacheMetricsText(metrics: Lc0EvaluationCacheMetrics | undefined): strin
   return `NN cache ${metrics.entries}/${metrics.maxEntries} entries · ${metrics.hits} hit${metrics.hits === 1 ? '' : 's'} · ${metrics.misses} miss${metrics.misses === 1 ? '' : 'es'}`;
 }
 
-function lc0ExecutionFootprint(): Lc0WebExecutionFootprint | undefined {
-  return (lc0Cache?.inner as { executionFootprint?: () => Lc0WebExecutionFootprint | undefined } | undefined)?.executionFootprint?.();
-}
-
 function lc0CacheFootprint(): Lc0EvaluationCacheFootprint | undefined {
   return lc0Cache?.cacheFootprint();
 }
@@ -2233,8 +2054,7 @@ function engineRuntimeDiagnosticsText(): string {
     const row = rowForEngineId(id);
     const name = engines.get(id)?.name ?? id;
     if (row?.family === 'lc0' && !isLc0BigNetVariant(row.variant)) {
-      const hybrid = lc0HybridConfigLabel();
-      return `${name}: ${budgetText(row)} · ${lc0RuntimeLabel()}${hybrid ? ` · ${hybrid}` : ''} · batch ${lc0BatchSize()} · pipeline depth ${lc0BatchPipelineDepth()} · ${cacheMetricsText(lc0Cache?.metrics())}`;
+      return `${name}: ${budgetText(row)} · ${lc0RuntimeLabel()} · batch ${lc0BatchSize()} · pipeline depth ${lc0BatchPipelineDepth()} · ${cacheMetricsText(lc0Cache?.metrics())}`;
     }
     if (row?.family === 'lc0' && isLc0BigNetVariant(row.variant)) {
       const config = BIG_NETS[row.variant];
@@ -4148,10 +3968,7 @@ async function checkpointCompatibility(): Promise<string> {
     release: channel.releaseId,
     query: location.search,
     model: MODEL_URL,
-    pack: PACK_URL,
     centipawn: CENTIPAWN_MODEL_URL,
-    centipawnRuntime: CENTIPAWN_HYBRID_MANIFEST_URL,
-    whole: LC0_WHOLE_MODEL_MANIFEST_URL,
     dial: resourceBroker.getDial(),
   });
 }
@@ -4790,43 +4607,19 @@ function disposeRuntimeResources(): void {
   }
 }
 
-async function createSelectedLc0Evaluator(signal: AbortSignal): Promise<Lc0OnnxEvaluator | Lc0WebHybridEvaluator | Lc0WholeOnnxWebgpuEvaluator> {
-  const runtime = selectedLc0Runtime();
-  if (runtime === 'onnx') {
-    const created = await createLc0OnnxEvaluatorFromUrl(MODEL_URL, {
-      deviceSelection: LC0_DEVICE_MODEL_SELECTION,
-      load: {
-        cache: true,
-        signal,
-        onProgress: (loaded, total) => {
-          if (!signal.aborted) showDownloadProgress('Lc0 small net', loaded, total, 'Downloading');
-        },
-      },
-    });
-    arenaLc0ServedModelUrl = created.servedUrl;
-    return created.evaluator;
-  }
-  if (runtime === LC0_WHOLE_MODEL_WEBGPU_RUNTIME) {
-    return Lc0WholeOnnxWebgpuEvaluator.create({
-      manifestUrl: LC0_WHOLE_MODEL_MANIFEST_URL,
+async function createSelectedLc0Evaluator(signal: AbortSignal): Promise<Lc0OnnxEvaluator> {
+  const created = await createLc0OnnxEvaluatorFromUrl(MODEL_URL, {
+    deviceSelection: LC0_DEVICE_MODEL_SELECTION,
+    load: {
+      cache: true,
       signal,
-      batch: lc0WholeModelPhysicalBatch(),
-      fetchTensorCache: lc0WholeModelTensorCache(),
-      logger: (line) => console.info('[lc0 whole-model arena]', line),
-    });
-  }
-  const headBackend = runtime === 'hybrid-wgsl-heads' ? 'wgsl' : 'ort';
-  const legalPriorsBackend = lc0HybridLegalPriorsBackend();
-  return new Lc0WebHybridEvaluator({
-    packUrl: PACK_URL,
-    layers: lc0EncoderLayers(),
-    verifyShards: params.get('packVerify') !== '0',
-    headBackend,
-    wgslBatchMode: 'physical',
-    inputBackend: lc0HybridInputBackend(),
-    legalPriorsBackend: legalPriorsBackend === 'gpu' && headBackend !== 'wgsl' ? 'js' : legalPriorsBackend,
-    encoderKernelVariant: lc0EncoderKernelVariant(),
+      onProgress: (loaded, total) => {
+        if (!signal.aborted) showDownloadProgress('Lc0 small net', loaded, total, 'Downloading');
+      },
+    },
   });
+  arenaLc0ServedModelUrl = created.servedUrl;
+  return created.evaluator;
 }
 
 async function loadLc0Evaluator(mountSignal: AbortSignal = mountAbort.signal, matchSignal?: AbortSignal): Promise<void> {
@@ -4847,7 +4640,6 @@ async function loadLc0Evaluator(mountSignal: AbortSignal = mountAbort.signal, ma
   loadingLc0 = true;
   setArenaStartDisabled(true);
   refreshSeatControls();
-  const hybrid = lc0HybridConfigLabel(runtime);
   el('message').textContent = 'Loading the Lc0 network…';
   showDownloadProgress(`LC0 ${lc0RuntimeLabel(runtime)}`, undefined, undefined, 'Preparing');
   // Until lc0Cache owns the evaluator, cancellation publishes its release
@@ -4861,7 +4653,7 @@ async function loadLc0Evaluator(mountSignal: AbortSignal = mountAbort.signal, ma
   try {
     await untilAborted(awaitEngineRetirements(), signal);
     const evaluator = await loadRetirableResource(async () => (uninstalled = await createSelectedLc0Evaluator(signal)), signal);
-    const ortDiagnostics = runtime === 'onnx' ? await collectOrtRuntimeDiagnostics({ probeAdapter: false }) : undefined;
+    const ortDiagnostics = await collectOrtRuntimeDiagnostics({ probeAdapter: false });
     if (isStaleMount(mountSignal) || signal.aborted) {
       retireUninstalled();
       return;
@@ -4872,25 +4664,15 @@ async function loadLc0Evaluator(mountSignal: AbortSignal = mountAbort.signal, ma
       family: 'lc0',
       engineLabel: 'LC0',
       modelId: 'lc0-default',
-      modelUrl: runtime === 'onnx' ? arenaLc0ServedModelUrl || MODEL_URL : runtime === LC0_WHOLE_MODEL_WEBGPU_RUNTIME ? LC0_WHOLE_MODEL_MANIFEST_URL : PACK_URL,
+      modelUrl: arenaLc0ServedModelUrl || MODEL_URL,
       requestedRuntime: runtime,
       resolvedRuntime: ortDiagnostics?.fallback ? 'ort-main-thread-wasm-fallback' : lc0ResolvedRuntime(runtime),
       fallbackReason: ortDiagnostics?.fallback?.reason,
-      runtimeConfigId: runtime === 'onnx' ? undefined : runtime,
-      manifestUrl: runtime === 'onnx' ? undefined : runtime === LC0_WHOLE_MODEL_WEBGPU_RUNTIME ? LC0_WHOLE_MODEL_MANIFEST_URL : PACK_URL,
       searchBudget: activeSeatRows()
         .filter((row) => row.family === 'lc0' && !isLc0BigNetVariant(row.variant))
         .map((row) => budgetText(row))
         .join(', '),
-      notes: [
-        lc0RuntimeLabel(runtime),
-        hybrid,
-        runtime === 'onnx'
-          ? undefined
-          : runtime === LC0_WHOLE_MODEL_WEBGPU_RUNTIME
-            ? 'whole-model runtime is research-only and opt-in'
-            : 'hybrid runtime is pack-lazy until first evaluation succeeds',
-      ].filter((part): part is string => !!part),
+      notes: [lc0RuntimeLabel(runtime)],
     });
     signal.throwIfAborted();
     lc0Cache = new CachedLc0Evaluator(evaluator, { maxEntries: arenaCacheEntries() });
@@ -4947,10 +4729,8 @@ function mapValues<T>(map: Map<string, T>): Record<string, T> {
 }
 
 async function safeOrtRuntimeDiagnostics(): Promise<unknown> {
-  const evaluator = lc0Cache?.inner;
-  const hybridUsedOrt = evaluator instanceof Lc0WebHybridEvaluator && evaluator.headBackend === 'ort' && !!evaluator.executionFootprint();
   const bigNetSearched = bt4Telemetry.size > 0;
-  if (!ortRuntime && !hybridUsedOrt && !centipawnUsedOrt && !bigNetSearched) return undefined;
+  if (!ortRuntime && !centipawnUsedOrt && !bigNetSearched) return undefined;
   try {
     return await collectOrtRuntimeDiagnostics({ probeAdapter: false });
   } catch (error) {
@@ -5114,7 +4894,6 @@ async function runFixedSuiteBenchAutorun(): Promise<void> {
         uci: mapValues(uciTelemetry),
         lc0Cache: lc0Cache?.metrics(),
         lc0CacheFootprint: lc0CacheFootprint(),
-        lc0ExecutionFootprint: lc0ExecutionFootprint(),
       },
       positions,
       engineOutputCount: engineOutputTotalCount,
@@ -5180,7 +4959,6 @@ async function runArenaBenchAutorun(): Promise<void> {
         bt4: mapValues(bt4Telemetry),
         lc0Cache: lc0Cache?.metrics(),
         lc0CacheFootprint: lc0CacheFootprint(),
-        lc0ExecutionFootprint: lc0ExecutionFootprint(),
       },
       engineOutputCount: engineOutputTotalCount,
       engineOutputRetainedCount: engineOutputHistory.length,
@@ -5487,13 +5265,6 @@ function wireEvents() {
     refreshSeatControls();
     if (!running) void reloadLc0Evaluator();
   });
-  for (const id of ['lc0InputBackendSelect', 'lc0EncoderKernelSelect', 'lc0LegalPriorsSelect']) {
-    el(id).addEventListener('change', () => {
-      markLc0PresetCustom();
-      renderCacheInfo();
-      if (!running && selectedLc0Runtime() !== 'onnx') void reloadLc0Evaluator();
-    });
-  }
   el('budgetModeSelect').addEventListener('change', () => {
     refreshBudgetControls();
     refreshSeatControls();
@@ -5552,8 +5323,6 @@ async function init(mountSignal: AbortSignal) {
   if (isStaleMount(mountSignal)) return;
   renderBoard();
   installRuntimeAuditPanel();
-  installLc0PresetOptions();
-  installExperimentalLc0RuntimeOption();
   selectEl('lc0RuntimeSelect').value = initialLc0Runtime();
   if (!isV0DeployProfile()) refreshRecklessVariantUi();
   refreshViridithasVariantUi();
@@ -5580,8 +5349,6 @@ async function init(mountSignal: AbortSignal) {
   inputEl('stockfishThreadsInput').value = String(Math.max(0, Math.min(32, Math.floor(Number(params.get('sfThreads') ?? '1') || 0))));
   refreshStockfishControls();
   void renderRuntimeBadge();
-  if (!isV0DeployProfile()) await refreshCentipawnHybridManifestStatus();
-  if (isStaleMount(mountSignal)) return;
   buildEngines();
   populateSeats();
   if (activeSeatRows().some((row) => row.family === 'lc0' && isLc0BigNetVariant(row.variant))) void refreshBigNetAvailability();

@@ -7,7 +7,6 @@ import { analysisCanPrepare } from '../src/lc0/analysisRunState.ts';
 import { loadRetirableResource } from '../src/lc0/arenaResourceLoad.ts';
 import { awaitEngineRetirements, trackEngineRetirement } from '../src/lc0/engineRetirement.ts';
 import { untilAborted } from '../src/lc0/modelCache.ts';
-import { Lc0WholeOnnxWebgpuEvaluator } from '../src/lc0/wholeOnnxWebgpuEvaluator.ts';
 import { testAnalysisEngines } from './lib/analysis_engines.mjs';
 
 const source = (name) => readFileSync(new URL(`../src/lc0/${name}.ts`, import.meta.url), 'utf8');
@@ -285,23 +284,6 @@ test('Arena setup runtime edits invalidate resources but do not eagerly allocate
   assert.equal(elements.get('message').textContent, 'Ready');
 });
 
-test('Arena forwards cancellation into whole-model initialization before any fetch', async () => {
-  const create = compile(
-    `${extract(source('arenaBrowser'), 'async function createSelectedLc0Evaluator(', 'async function loadLc0Evaluator(')}return createSelectedLc0Evaluator;`,
-    {
-      selectedLc0Runtime: () => 'whole',
-      LC0_WHOLE_MODEL_WEBGPU_RUNTIME: 'whole',
-      LC0_WHOLE_MODEL_MANIFEST_URL: '/runtimes/lc0-tvmjs-webgpu/t1/f16/v1/manifest.json',
-      lc0WholeModelPhysicalBatch: () => 4,
-      lc0WholeModelTensorCache: () => true,
-      Lc0WholeOnnxWebgpuEvaluator,
-    },
-  );
-  const controller = new AbortController();
-  controller.abort();
-  await assert.rejects(create(controller.signal), { name: 'AbortError' });
-});
-
 for (const reason of ['navigation', 'seat cancellation', 'diagnostics failure'])
   test(`Arena retains native ownership through asynchronous cache handoff: ${reason}`, async () => {
     const diagnostics = Promise.withResolvers(),
@@ -494,32 +476,3 @@ for (const canceled of [false, true])
     else await pending;
     assert.equal(starts, canceled ? 0 : 1);
   });
-
-// A first warmup evaluation waiting on the hybrid runtime's pack download.
-const pendingInit = Promise.withResolvers();
-const inner = { abortPendingInit: () => pendingInit.reject(new DOMException('Init cancelled', 'AbortError')) };
-
-test('Arena Stop during a cold hybrid Small warmup cancels the pack init instead of waiting for it', async () => {
-  const text = source('arenaBrowser');
-  const warmup = compile(
-    `const warmupPositions = [];
-    ${extract(text, '  const lc0SearchWarmup = (engineId: string) => async (signal: AbortSignal) => {', '  const lc0BigNetWarmup =')}
-    return lc0SearchWarmup('lc0');`,
-    {
-      lc0Cache: { inner },
-      lc0SearcherFor: () => ({ search: () => pendingInit.promise, resetTree() {} }),
-      renderCacheInfo: () => {},
-    },
-  );
-  const controller = new AbortController();
-  const running = warmup(controller.signal);
-  controller.abort();
-  const settled = await Promise.race([
-    running.then(
-      () => 'done',
-      (error) => error.name,
-    ),
-    new Promise((resolve) => setTimeout(() => resolve('stalled'), 100)),
-  ]);
-  assert.equal(settled, 'AbortError', 'Arena would stay "Stopping…" until the pack request settled');
-});

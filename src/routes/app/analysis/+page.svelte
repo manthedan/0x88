@@ -360,7 +360,7 @@ onMount(() => {
       <summary>Developer engine settings</summary>
       <div class="row">
         <div class="field"><label for="lc0RuntimeSelect">LC0 backend</label>
-          <select id="lc0RuntimeSelect"><option value="onnx">ORT ONNX</option><option value="hybrid-ort-heads">WGSL encoder + ORT heads</option><option value="hybrid-wgsl-heads">WGSL encoder + WGSL heads (experimental)</option></select></div>
+          <select id="lc0RuntimeSelect"><option value="onnx">ORT ONNX</option></select></div>
       </div>
       <details class="runtime-details"><summary>Engine runtime details</summary>
         <dl class="status-inline">
@@ -373,7 +373,7 @@ onMount(() => {
     {:else}
     <!-- Hidden but in DOM so analysisBrowser.ts can find them when dev mode is off -->
     <div hidden>
-      <select id="lc0RuntimeSelect"><option value="onnx">ORT ONNX</option><option value="hybrid-ort-heads">WGSL encoder + ORT heads</option><option value="hybrid-wgsl-heads">WGSL encoder + WGSL heads (experimental)</option></select>
+      <select id="lc0RuntimeSelect"><option value="onnx">ORT ONNX</option></select>
       <span id="backend"></span>
       <span id="runtimeAudit"></span>
       <div id="recklessRuntimeInfo"></div>

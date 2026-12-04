@@ -134,31 +134,6 @@ const MODEL_GROUPS = [
   },
 ];
 
-const TVMJS_RUNTIMES = [
-  {
-    id: 'centipawn-tvmjs-webgpu-v2',
-    family: 'centipawn',
-    uiLabel: 'Centipawn · TVMJS (old model)',
-    status: 'historical-research',
-    manifest: 'public/runtimes/centipawn-tvmjs-webgpu/bt4-soap-rem-c19000-final/f32/v2-shape-k16/manifest.json',
-    notes: 'Retained TVMJS WebGPU runtime for bt4-soap-rem-c19000-final only; incompatible with s4fix-v-ema and not selected by the served model.',
-  },
-];
-
-const RESEARCH_ENTRIES = [
-  {
-    id: 'lc0-tvmjs-webgpu',
-    family: 'lc0',
-    uiLabel: 'Lc0 TVMJS whole-model WebGPU',
-    status: 'research-only',
-    versionOrSource: 'TVMJS exports for t1 and BT4-it332 when locally staged',
-    manifestUrl: null,
-    primaryUrls: ['/runtimes/lc0-tvmjs-webgpu/'],
-    notes:
-      'Source and tooling are in the repository, but public/runtimes/lc0-tvmjs-webgpu/ is gitignored and no runtime artifacts are committed. Not in the stable runtime registry.',
-  },
-];
-
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 function readJson(root, path) {
@@ -272,23 +247,6 @@ function modelEntries(root) {
   });
 }
 
-function runtimeEntries(root) {
-  return TVMJS_RUNTIMES.map(({ manifest: path, ...runtime }) => {
-    const manifest = readJson(root, path);
-    const dir = posix.dirname(path);
-    return {
-      id: runtime.id,
-      family: runtime.family,
-      uiLabel: runtime.uiLabel,
-      status: runtime.status,
-      versionOrSource: `${manifest.modelFamily} ${manifest.dtype} ${manifest.version} (TVM ${manifest.compilerProvenance.gitDescribe})`,
-      manifestUrl: publicUrl(path),
-      primaryUrls: manifest.files.map((file) => publicUrl(`${dir}/${file.path}`)),
-      notes: runtime.notes,
-    };
-  });
-}
-
 export function buildArtifactIndex(root = ROOT) {
   const manifestPaths = engineManifestPaths(root);
   const manifests = new Map(manifestPaths.map((path) => [path, readJson(root, path)]));
@@ -301,13 +259,13 @@ export function buildArtifactIndex(root = ROOT) {
   for (const [path, manifest] of manifests) {
     if (!ENGINES.some((curated) => curated.engine === manifest.engine)) throw new Error(`${path}: add an ENGINES row for ${manifest.engine}`);
   }
-  const drafts = [...modelEntries(root), ...runtimeEntries(root), ...RESEARCH_ENTRIES, ...engineRows];
+  const drafts = [...modelEntries(root), ...engineRows];
   const deployable = deployablePaths(root);
   const entries = drafts.map((entry) => {
     const { id, family, uiLabel, status, license, versionOrSource, ...rest } = entry;
     return { id, family, uiLabel, status, ...(license ? { license } : {}), versionOrSource, deploymentStatus: deploymentStatus(entry, deployable), ...rest };
   });
-  const inputDates = [...manifests.values(), ...TVMJS_RUNTIMES.map((runtime) => readJson(root, runtime.manifest))]
+  const inputDates = [...manifests.values()]
     .map((manifest) => manifest.generatedAt)
     .filter(Boolean)
     .sort();
@@ -319,7 +277,7 @@ export function buildArtifactIndex(root = ROOT) {
     distributionPolicyPath: 'docs/engine_artifact_distribution.md',
     notes: [
       'Generated from the per-artifact manifests; do not edit by hand. generatedAt is the newest generatedAt among the input manifests, so regeneration is deterministic.',
-      'URLs are public paths. Production builds resolve /models/, engine-directory and Centipawn TVMJS runtime paths against the artifact host (R2_RESOLVED_PREFIXES in src/lc0/assetUrls.ts; VITE_LC0_BROWSER_ASSET_BASE_URL=https://assets.0x88.app in netlify.toml). The R2 publication history is in public/releases/.',
+      'URLs are public paths. Production builds resolve /models/ and engine-directory paths against the artifact host (R2_RESOLVED_PREFIXES in src/lc0/assetUrls.ts; VITE_LC0_BROWSER_ASSET_BASE_URL=https://assets.0x88.app in netlify.toml). The active R2 release manifest is in public/releases/.',
       'deploymentStatus describes a clean checkout, derived from .gitignore: tracked-deployable = every listed file is committed; tracked-manifest-ignored-blobs = the manifest (and any source archives) are committed but the listed binaries or model blobs are gitignored and must be built, staged (npm run lc0:prepare-model-assets) or fetched from the artifact host; ignored-local-artifacts = nothing listed is committed.',
     ],
     entries,

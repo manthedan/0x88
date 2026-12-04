@@ -84,22 +84,27 @@ test('worker loss during replacement init has no request ID and cannot settle in
 
 test('constrained worker releases the old evaluator before allocating a different one', async (t) => {
   const worker = new EventTarget();
+  const originalFetch = Object.getOwnPropertyDescriptor(globalThis, 'fetch');
   globalThis.self = worker;
-  t.after(() => delete globalThis.self);
+  globalThis.fetch = async () => new Response(null, { status: 404 });
+  t.after(() => {
+    delete globalThis.self;
+    if (originalFetch) Object.defineProperty(globalThis, 'fetch', originalFetch);
+    else delete globalThis.fetch;
+  });
   const releasing = Promise.withResolvers();
   const finishRelease = Promise.withResolvers();
   let creations = 0;
-  startSearchWorker({
-    createHybridEvaluator: () => {
-      creations++;
-      return {
-        dispose: () => {
-          releasing.resolve();
-          return finishRelease.promise;
-        },
-      };
-    },
+  t.mock.method(Lc0OnnxEvaluator, 'create', async () => {
+    creations++;
+    return {
+      dispose: () => {
+        releasing.resolve();
+        return finishRelease.promise;
+      },
+    };
   });
+  startSearchWorker();
   let reply;
   let id = 0;
   worker.postMessage = (message) => reply.resolve(message);
@@ -108,10 +113,10 @@ test('constrained worker releases the old evaluator before allocating a differen
     worker.dispatchEvent(new MessageEvent('message', { data: { id: ++id, ...message } }));
     return reply.promise;
   };
-  const init = (packUrl) => send({ type: 'init', runtime: 'hybrid', modelUrl: 'unused', packUrl, ep: 'wasm', memoryConstrained: true });
-  assert.equal((await init('old')).type, 'ready');
-  assert.match((await init('old')).modelCache, /reused existing worker session/);
-  const next = init('replacement');
+  const init = (modelUrl) => send({ type: 'init', modelUrl, ep: 'wasm', cacheModel: false, allowUnverifiedModel: true, memoryConstrained: true });
+  assert.equal((await init('https://test.invalid/old.onnx')).type, 'ready');
+  assert.match((await init('https://test.invalid/old.onnx')).modelCache, /reused existing worker session/);
+  const next = init('https://test.invalid/replacement.onnx');
   await releasing.promise;
   try {
     assert.equal(creations, 1, 'replacement allocation waits for old session release');
@@ -125,21 +130,26 @@ test('constrained worker releases the old evaluator before allocating a differen
 
 test('worker search ignores rootMoves supplied in a message', async (t) => {
   const originalSelf = Object.getOwnPropertyDescriptor(globalThis, 'self');
+  const originalFetch = Object.getOwnPropertyDescriptor(globalThis, 'fetch');
   const worker = new EventTarget();
   let reply;
   worker.postMessage = (message) => reply.resolve(message);
   Object.defineProperty(globalThis, 'self', { configurable: true, value: worker });
+  Object.defineProperty(globalThis, 'fetch', { configurable: true, value: async () => new Response(null, { status: 404 }) });
   t.after(() => {
     if (originalSelf) Object.defineProperty(globalThis, 'self', originalSelf);
     else delete globalThis.self;
+    if (originalFetch) Object.defineProperty(globalThis, 'fetch', originalFetch);
+    else delete globalThis.fetch;
   });
-  startSearchWorker({ createHybridEvaluator: () => ({ evaluate: async () => ({ wdl: [0, 1, 0], legalPriors: [] }) }) });
+  t.mock.method(Lc0OnnxEvaluator, 'create', async () => ({ evaluate: async () => ({ wdl: [0, 1, 0], legalPriors: [] }) }));
+  startSearchWorker();
   const send = (data) => {
     reply = Promise.withResolvers();
     worker.dispatchEvent(new MessageEvent('message', { data }));
     return reply.promise;
   };
-  const ready = await send({ type: 'init', id: 1, runtime: 'hybrid', modelUrl: 'unused', packUrl: 'unused', ep: 'wasm', cacheModel: false });
+  const ready = await send({ type: 'init', id: 1, modelUrl: 'https://test.invalid/root.onnx', ep: 'wasm', cacheModel: false, allowUnverifiedModel: true });
   assert.equal(ready.type, 'ready', ready.error);
   const search = await send({ type: 'search', id: 2, input: START_FEN, visits: 2, rootMoves: [] });
   assert.equal(search.type, 'searchResult', search.error);
@@ -148,31 +158,34 @@ test('worker search ignores rootMoves supplied in a message', async (t) => {
 
 test('a readback AbortError is an inference failure unless the search was cancelled', async (t) => {
   const originalSelf = Object.getOwnPropertyDescriptor(globalThis, 'self');
+  const originalFetch = Object.getOwnPropertyDescriptor(globalThis, 'fetch');
   const worker = new EventTarget();
   let reply;
   let entered;
   let evaluation;
   worker.postMessage = (message) => reply.resolve(message);
   Object.defineProperty(globalThis, 'self', { configurable: true, value: worker });
+  Object.defineProperty(globalThis, 'fetch', { configurable: true, value: async () => new Response(null, { status: 404 }) });
   t.after(() => {
     if (originalSelf) Object.defineProperty(globalThis, 'self', originalSelf);
     else delete globalThis.self;
+    if (originalFetch) Object.defineProperty(globalThis, 'fetch', originalFetch);
+    else delete globalThis.fetch;
   });
-  startSearchWorker({
-    createHybridEvaluator: () => ({
-      evaluate: () => {
-        entered.resolve();
-        return evaluation.promise;
-      },
-    }),
-  });
+  t.mock.method(Lc0OnnxEvaluator, 'create', async () => ({
+    evaluate: () => {
+      entered.resolve();
+      return evaluation.promise;
+    },
+  }));
+  startSearchWorker();
   const emit = (data) => worker.dispatchEvent(new MessageEvent('message', { data }));
   const send = (data) => {
     reply = Promise.withResolvers();
     emit(data);
     return reply.promise;
   };
-  const ready = await send({ type: 'init', id: 1, runtime: 'hybrid', modelUrl: 'readback-test', packUrl: 'unused', ep: 'wasm', cacheModel: false });
+  const ready = await send({ type: 'init', id: 1, modelUrl: 'https://test.invalid/readback.onnx', ep: 'wasm', cacheModel: false, allowUnverifiedModel: true });
   assert.equal(ready.type, 'ready', ready.error);
   for (const [id, cancelled] of [
     [2, false],

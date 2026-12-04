@@ -24,7 +24,7 @@ export function testAnalysisEngines(deps = {}) {
   return createAnalysisEngines({
     port: { live: () => true, loading() {}, runtimeInfoChanged() {} },
     dial: 'balanced',
-    centipawn: { legacyOverride: false, modelUrl: '', metaUrl: '', legacyModelUrl: '', legacyMetaUrl: '', manifestUrl: '' },
+    centipawn: { modelUrl: '', metaUrl: '' },
     loadCentipawn: () => assert.fail('unexpected Centipawn load'),
     variants: {},
     activeRows: () => [],

@@ -9,13 +9,10 @@ import {
   type OrtRuntimeDiagnosticOptions,
   type OrtRuntimeDiagnostics,
   type OrtSessionDiagnostics,
-  type OrtWasmArtifactSelection,
   setOrtDequantFoldForCurrentThread,
   setOrtRuntimeDiagnosticOptionsForCurrentThread,
-  setRequestedOrtWasmArtifactForCurrentThread,
   setRequestedOrtWasmThreadsForCurrentThread,
 } from '../nn/ortRuntime.ts';
-import type { Lc0WebEncoderKernelVariant, Lc0WebExecutionFootprint, Lc0WebHybridLegalPriorsBackend } from './hybridEvaluator.ts';
 import { createLc0OnnxEvaluatorFromUrl, DEFAULT_LC0_ORT_EVALUATOR_DEPS } from './lc0SmallModelSelection.ts';
 import { describeLc0ModelLoad, type Lc0ModelLoadResult } from './modelCache.ts';
 import {
@@ -30,7 +27,6 @@ import {
 import { applyOrtExecutionProvider } from './ortWorkerExecutionProvider.ts';
 import { noteSearchCancel, takeSearchCancel } from './pendingSearchCancel.ts';
 import { Lc0PuctSearcher, type Lc0SearchOptions, type Lc0SearchProgress, type Lc0SearchResult } from './search.ts';
-import { Lc0WholeOnnxWebgpuEvaluator } from './wholeOnnxWebgpuEvaluator.ts';
 
 type InitMessage = {
   type: 'init';
@@ -45,26 +41,15 @@ type InitMessage = {
   deviceModelSelection?: boolean;
   ep: OrtExecutionProviderPreference;
   cacheModel: boolean;
-  /** Explicit lab opt-out; product callers leave verification enabled. */
+  /** Explicit opt-out; product callers leave verification enabled. */
   allowUnverifiedModel?: boolean;
-  runtime?: 'onnx' | 'hybrid' | 'whole-onnx-webgpu';
-  packUrl?: string;
-  wholeModelManifestUrl?: string;
-  wholeModelBatch?: number;
-  wholeModelTensorCache?: boolean;
-  layers?: number;
-  verifyShards?: boolean;
-  headBackend?: 'ort' | 'wgsl';
-  wgslBatchMode?: 'physical' | 'serial';
-  inputBackend?: 'js' | 'wgsl' | 'wasm';
-  legalPriorsBackend?: Lc0WebHybridLegalPriorsBackend;
-  encoderKernelVariant?: Lc0WebEncoderKernelVariant;
+  runtime?: 'onnx';
   evalCacheEntries?: number;
   ortDiagnostics?: OrtRuntimeDiagnosticOptions;
   /** Fold weight-only DequantizeLinear at load; omitted = runtime default (on unless ?ortDequantFold=0). */
   dequantFold?: boolean;
   /**
-   * Lab override for dynamic-batch graphs. Omitted keeps the product path
+   * Override for dynamic-batch graphs. Omitted keeps the product path
    * (symbolic leading dim runs as serial batch-1). 'logical' is one session.run.
    */
   physicalBatchMode?: 'declared' | 'logical';
@@ -72,7 +57,6 @@ type InitMessage = {
   ortIoMode?: Lc0OrtIoMode;
   /** GPU-only shape policy; no model bytes or cache identity change. */
   ortFreeDimensionOverrides?: Readonly<Record<string, number>>;
-  ortWasmArtifact?: OrtWasmArtifactSelection;
   ortWasmThreads?: number;
   /** Stream model download progress back as 'downloadProgress' messages. */
   reportDownloadProgress?: boolean;
@@ -132,7 +116,6 @@ type SearchWorkerResult = Omit<Lc0SearchResult, 'search'> & {
   stats?: Lc0SearchResult['search']['stats'];
   elapsedMs: number;
   cancelled?: boolean;
-  executionFootprint?: Lc0WebExecutionFootprint;
   cacheFootprint?: Lc0EvaluationCacheFootprint;
   gpuBufferAllocation?: WebGpuBufferAllocationTelemetry;
 };
@@ -163,22 +146,8 @@ type WorkerResponse =
 
 type WorkerEvaluator = Lc0EvaluationProvider & {
   evaluateBatch(inputs: Lc0EvaluatorInput[]): Promise<Lc0Evaluation[]> | Lc0Evaluation[];
-  executionFootprint?(): Lc0WebExecutionFootprint | undefined;
   cacheFootprint?(): Lc0EvaluationCacheFootprint | undefined;
 };
-
-type HybridEvaluatorFactory = (options: {
-  packUrl: string;
-  layers?: number;
-  verifyShards?: boolean;
-  headBackend?: 'ort' | 'wgsl';
-  wgslBatchMode?: 'physical' | 'serial';
-  inputBackend?: 'js' | 'wgsl' | 'wasm';
-  legalPriorsBackend?: Lc0WebHybridLegalPriorsBackend;
-  encoderKernelVariant?: Lc0WebEncoderKernelVariant;
-}) => WorkerEvaluator;
-
-let hybridEvaluatorFactory: HybridEvaluatorFactory | undefined;
 
 const gpuBufferTelemetry: WebGpuBufferAllocationTelemetry = {
   installed: false,
@@ -264,30 +233,18 @@ async function handleInit(message: InitMessage, signal: AbortSignal): Promise<vo
   const selectedModelUrl = message.prefetchedModel?.url;
   const physicalBatchMode = message.physicalBatchMode === 'logical' ? 'logical' : 'declared';
   const initKey = JSON.stringify({
-    runtime: message.runtime ?? 'onnx',
+    runtime: 'onnx',
     modelUrl: message.modelUrl,
     selectedModelUrl,
     deviceModelSelection: message.deviceModelSelection === true,
     ep: message.ep,
     cacheModel: message.cacheModel,
     allowUnverifiedModel: message.allowUnverifiedModel === true,
-    packUrl: message.packUrl,
-    wholeModelManifestUrl: message.wholeModelManifestUrl,
-    wholeModelBatch: message.wholeModelBatch,
-    wholeModelTensorCache: message.wholeModelTensorCache,
-    layers: message.layers,
-    verifyShards: message.verifyShards,
-    headBackend: message.headBackend,
-    wgslBatchMode: message.wgslBatchMode,
-    inputBackend: message.inputBackend,
-    legalPriorsBackend: message.legalPriorsBackend,
-    encoderKernelVariant: message.encoderKernelVariant,
     evalCacheEntries: message.evalCacheEntries ?? 0,
     requestPersistentModelStorage: message.requestPersistentModelStorage === true,
     minimumFreeBytesAfterModelCache: message.minimumFreeBytesAfterModelCache ?? null,
     ortDiagnostics: message.ortDiagnostics ?? null,
     dequantFold: message.dequantFold ?? null,
-    ortWasmArtifact: message.ortWasmArtifact ?? null,
     ortWasmThreads: message.ortWasmThreads ?? null,
     physicalBatchMode,
     ortIoMode: message.ortIoMode ?? null,
@@ -313,112 +270,78 @@ async function handleInit(message: InitMessage, signal: AbortSignal): Promise<vo
   applyOrtExecutionProvider(message.ep);
   setOrtRuntimeDiagnosticOptionsForCurrentThread(message.ortDiagnostics ?? null);
   setOrtDequantFoldForCurrentThread(message.dequantFold ?? null);
-  setRequestedOrtWasmArtifactForCurrentThread(message.ortWasmArtifact ?? null);
   setRequestedOrtWasmThreadsForCurrentThread(message.ortWasmThreads ?? null);
 
   let baseEvaluator: WorkerEvaluator;
   let nextEvaluator: WorkerEvaluator;
   let nextSearcher: Lc0PuctSearcher;
   let ready: ReadyPayload;
-  const isOnnx = message.runtime !== 'whole-onnx-webgpu' && message.runtime !== 'hybrid';
 
-  if (message.runtime === 'whole-onnx-webgpu') {
-    if (!message.wholeModelManifestUrl) throw new Error('whole-model LC0 worker init requires manifest URL');
-    baseEvaluator = await Lc0WholeOnnxWebgpuEvaluator.create({
-      manifestUrl: message.wholeModelManifestUrl,
-      batch: message.wholeModelBatch,
-      fetchTensorCache: message.wholeModelTensorCache,
-      logger: (line) => console.info('[lc0 whole-model worker]', line),
-    });
+  // Throttle progress posts to ~2MB steps so a large net does not flood the
+  // main thread with one message per network chunk.
+  let lastReportedBytes = -Infinity;
+  let prefetchedLoad = message.prefetchedModel?.load;
+  message.prefetchedModel = undefined;
+  const deps = prefetchedLoad && {
+    ...DEFAULT_LC0_ORT_EVALUATOR_DEPS,
+    load: (url: string, options: Parameters<typeof DEFAULT_LC0_ORT_EVALUATOR_DEPS.load>[1]) => {
+      const load = url === selectedModelUrl ? prefetchedLoad : undefined;
+      prefetchedLoad = undefined;
+      return load ? Promise.resolve(load) : DEFAULT_LC0_ORT_EVALUATOR_DEPS.load(url, options);
+    },
+  };
+  const created = await createLc0OnnxEvaluatorFromUrl(
+    message.modelUrl,
+    {
+      deviceSelection: message.deviceModelSelection === true,
+      selectedModelUrl,
+      evaluator: {
+        physicalBatchMode,
+        ioMode: message.ortIoMode ?? defaultLc0OrtIoMode(message.deviceModelSelection === true),
+        freeDimensionOverrides: message.ortFreeDimensionOverrides,
+      },
+      load: {
+        cache: message.cacheModel,
+        allowUnverified: message.allowUnverifiedModel,
+        requestPersistentStorage: message.requestPersistentModelStorage,
+        minimumFreeBytesAfterCache: message.minimumFreeBytesAfterModelCache,
+        noDownload: message.noModelDownload,
+        signal,
+        onProgress: message.reportDownloadProgress
+          ? (loadedBytes, totalBytes) => {
+              if (loadedBytes - lastReportedBytes < 2_000_000 && loadedBytes !== totalBytes) return;
+              lastReportedBytes = loadedBytes;
+              post({ type: 'downloadProgress', id: message.id, loadedBytes, totalBytes });
+            }
+          : undefined,
+      },
+    },
+    deps,
+  );
+  const onnxEvaluator = created.evaluator;
+  baseEvaluator = onnxEvaluator;
+  try {
     nextEvaluator = evalCacheEntries > 0 ? new CachedLc0Evaluator(baseEvaluator, { maxEntries: evalCacheEntries }) : baseEvaluator;
     nextSearcher = new Lc0PuctSearcher(nextEvaluator);
-    ready = { backend: 'whole-onnx-webgpu', modelCache: `whole-model-webgpu${cacheLabel}` };
-  } else if (message.runtime === 'hybrid') {
-    if (!message.packUrl) throw new Error('hybrid LC0 worker init requires packUrl');
-    if (!hybridEvaluatorFactory) throw new Error('hybrid LC0 runtime requires the dedicated hybrid search worker');
-    baseEvaluator = hybridEvaluatorFactory({
-      packUrl: message.packUrl,
-      layers: message.layers,
-      verifyShards: message.verifyShards,
-      headBackend: message.headBackend,
-      wgslBatchMode: message.wgslBatchMode,
-      inputBackend: message.inputBackend,
-      legalPriorsBackend: message.legalPriorsBackend,
-      encoderKernelVariant: message.encoderKernelVariant,
-    });
-    nextEvaluator = evalCacheEntries > 0 ? new CachedLc0Evaluator(baseEvaluator, { maxEntries: evalCacheEntries }) : baseEvaluator;
-    nextSearcher = new Lc0PuctSearcher(nextEvaluator);
+    const diagnostics = await collectOrtRuntimeDiagnostics();
     ready = {
-      backend: message.headBackend === 'wgsl' ? 'lc0web-wgsl-encoder-wgsl-heads' : 'lc0web-wgsl-encoder-ort-heads',
-      modelCache: `hybrid-pack-lazy${cacheLabel}`,
-    };
-  } else {
-    // Throttle progress posts to ~2MB steps so a large net does not flood the
-    // main thread with one message per network chunk.
-    let lastReportedBytes = -Infinity;
-    let prefetchedLoad = message.prefetchedModel?.load;
-    message.prefetchedModel = undefined;
-    const deps = prefetchedLoad && {
-      ...DEFAULT_LC0_ORT_EVALUATOR_DEPS,
-      load: (url: string, options: Parameters<typeof DEFAULT_LC0_ORT_EVALUATOR_DEPS.load>[1]) => {
-        const load = url === selectedModelUrl ? prefetchedLoad : undefined;
-        prefetchedLoad = undefined;
-        return load ? Promise.resolve(load) : DEFAULT_LC0_ORT_EVALUATOR_DEPS.load(url, options);
+      backend: diagnostics.describe,
+      modelCache: `${describeLc0ModelLoad(created.modelLoad)}${cacheLabel}`,
+      ortWasm: diagnostics.wasm,
+      ortFallback: diagnostics.fallback,
+      ortRuntime: {
+        graphOptimizationLevel: diagnostics.graphOptimizationLevel,
+        ioMode: onnxEvaluator.ioMode,
+        fixedBatchSize: onnxEvaluator.fixedBatchSize,
+        dequantFoldEnabled: diagnostics.dequantFoldEnabled,
+        dequantFold: diagnostics.dequantFold,
       },
+      servedModelUrl: created.servedUrl,
+      ortIoMode: onnxEvaluator.ioMode,
     };
-    const created = await createLc0OnnxEvaluatorFromUrl(
-      message.modelUrl,
-      {
-        deviceSelection: message.deviceModelSelection === true,
-        selectedModelUrl,
-        evaluator: {
-          physicalBatchMode,
-          ioMode: message.ortIoMode ?? defaultLc0OrtIoMode(message.deviceModelSelection === true),
-          freeDimensionOverrides: message.ortFreeDimensionOverrides,
-        },
-        load: {
-          cache: message.cacheModel,
-          allowUnverified: message.allowUnverifiedModel,
-          requestPersistentStorage: message.requestPersistentModelStorage,
-          minimumFreeBytesAfterCache: message.minimumFreeBytesAfterModelCache,
-          noDownload: message.noModelDownload,
-          signal,
-          onProgress: message.reportDownloadProgress
-            ? (loadedBytes, totalBytes) => {
-                if (loadedBytes - lastReportedBytes < 2_000_000 && loadedBytes !== totalBytes) return;
-                lastReportedBytes = loadedBytes;
-                post({ type: 'downloadProgress', id: message.id, loadedBytes, totalBytes });
-              }
-            : undefined,
-        },
-      },
-      deps,
-    );
-    const onnxEvaluator = created.evaluator;
-    baseEvaluator = onnxEvaluator;
-    try {
-      nextEvaluator = evalCacheEntries > 0 ? new CachedLc0Evaluator(baseEvaluator, { maxEntries: evalCacheEntries }) : baseEvaluator;
-      nextSearcher = new Lc0PuctSearcher(nextEvaluator);
-      const diagnostics = await collectOrtRuntimeDiagnostics();
-      ready = {
-        backend: diagnostics.describe,
-        modelCache: `${describeLc0ModelLoad(created.modelLoad)}${cacheLabel}`,
-        ortWasm: diagnostics.wasm,
-        ortFallback: diagnostics.fallback,
-        ortRuntime: {
-          graphOptimizationLevel: diagnostics.graphOptimizationLevel,
-          ioMode: onnxEvaluator.ioMode,
-          fixedBatchSize: onnxEvaluator.fixedBatchSize,
-          dequantFoldEnabled: diagnostics.dequantFoldEnabled,
-          dequantFold: diagnostics.dequantFold,
-        },
-        servedModelUrl: created.servedUrl,
-        ortIoMode: onnxEvaluator.ioMode,
-      };
-    } catch (error) {
-      await baseEvaluator.dispose?.();
-      throw error;
-    }
+  } catch (error) {
+    await baseEvaluator.dispose?.();
+    throw error;
   }
 
   // Keep the working session if replacement creation or diagnostics fail.
@@ -426,11 +349,7 @@ async function handleInit(message: InitMessage, signal: AbortSignal): Promise<vo
   evaluator = nextEvaluator;
   searcher = nextSearcher;
   configured = { initKey, ...ready };
-  if (isOnnx) {
-    deviceLossMonitor.refresh();
-  } else {
-    deviceLossMonitor.stop();
-  }
+  deviceLossMonitor.refresh();
   await previousEvaluator?.dispose?.();
   post({ type: 'ready', id: message.id, ...ready });
 }
@@ -483,7 +402,6 @@ async function handleSearch(message: SearchMessage): Promise<void> {
         stats: search.stats,
         elapsedMs: nowMs() - started,
         cancelled: controller.signal.aborted,
-        executionFootprint: evaluator?.executionFootprint?.() ?? innerEvaluator?.executionFootprint?.(),
         cacheFootprint: evaluator?.cacheFootprint?.() ?? innerEvaluator?.cacheFootprint?.(),
         gpuBufferAllocation: {
           ...gpuBufferTelemetry,
@@ -515,8 +433,7 @@ function cancelRequests(target?: number): void {
   activeInit?.abort();
 }
 
-export function startSearchWorker(options: { createHybridEvaluator?: HybridEvaluatorFactory } = {}): void {
-  hybridEvaluatorFactory = options.createHybridEvaluator;
+export function startSearchWorker(): void {
   retiring = false;
   self.addEventListener('message', (event: MessageEvent<WorkerRequest>) => {
     const message = event.data;

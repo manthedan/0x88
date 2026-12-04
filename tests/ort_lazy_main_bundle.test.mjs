@@ -5,7 +5,6 @@ import test from 'node:test';
 import ts from 'typescript';
 import { parseFen, START_FEN } from '../src/chess/board.ts';
 import { hasEngineRetirements } from '../src/lc0/engineRetirement.ts';
-import { Lc0WebHybridEvaluator } from '../src/lc0/hybridEvaluator.ts';
 import * as lazyOrtEvaluators from '../src/lc0/lazyOrtEvaluators.ts';
 import { CachedLc0Evaluator, prepareLc0EvaluatorInput } from '../src/lc0/lc0EvaluatorBase.ts';
 import { LC0_SMALL_BATCH1_QDQ8_PATH, lc0SmallModelRequest, lc0SplitKUrl, selectLc0OrtModelUrl } from '../src/lc0/lc0ModelUrls.ts';
@@ -186,37 +185,27 @@ test('Arena mount renders basic runtime status without importing ORT', async () 
   assert.match(badge.textContent, /auto->wasm · ORT wasm threads 1 · ORT sessions 0 active/);
 });
 
-test('Arena benchmark diagnostics include a used hybrid ORT head or worker big net with the Runtime panel closed', async (t) => {
+test('Arena benchmark diagnostics include a worker big net with the Runtime panel closed', async (t) => {
   const source = readFileSync(new URL('../src/lc0/arenaBrowser.ts', import.meta.url), 'utf8');
   const diagnosticsSource = source.slice(source.indexOf('async function safeOrtRuntimeDiagnostics('), source.indexOf('function fixedSuiteFensFromParams('));
   const diagnostics = { sessions: { active: 1 } };
   const collect = t.mock.fn(async () => diagnostics);
   const collectFor = new Function(
-    'Lc0WebHybridEvaluator',
     'collectOrtRuntimeDiagnostics',
     `
     const ortRuntime = undefined, centipawnUsedOrt = false;
-    return async (lc0Cache, bt4Telemetry = new Map()) => {
+    return async (bt4Telemetry = new Map()) => {
       ${stripTypeScriptTypes(diagnosticsSource)}
       return safeOrtRuntimeDiagnostics();
     };
   `,
-  )(Lc0WebHybridEvaluator, collect);
-  const createRuntime = async () => ({ evaluate: async () => {}, executionFootprint: () => ({}) });
-  const wgsl = new Lc0WebHybridEvaluator({ packUrl: '/pack', headBackend: 'wgsl' }, { createRuntime });
-  const ort = new Lc0WebHybridEvaluator({ packUrl: '/pack', headBackend: 'ort' }, { createRuntime });
-  await wgsl.evaluate(START_FEN);
-  assert.equal(await collectFor(null), undefined);
-  assert.equal(await collectFor({ inner: wgsl }), undefined);
-  assert.equal(await collectFor({ inner: ort }), undefined);
+  )(collect);
+  assert.equal(await collectFor(), undefined);
   assert.equal(collect.mock.callCount(), 0);
 
-  await ort.evaluate(START_FEN);
-  assert.equal(await collectFor({ inner: ort }), diagnostics);
+  assert.equal(await collectFor(new Map([['bt4', { searches: 1 }]])), diagnostics, 'a worker-only BT4/T3 run still reports ORT diagnostics');
   assert.deepEqual(collect.mock.calls[0].arguments, [{ probeAdapter: false }]);
-
-  assert.equal(await collectFor(null, new Map([['bt4', { searches: 1 }]])), diagnostics, 'a worker-only BT4/T3 run still reports ORT diagnostics');
-  assert.equal(collect.mock.callCount(), 2);
+  assert.equal(collect.mock.callCount(), 1);
 });
 
 test('zero-ORT config helpers update thread state and probe WebGPU safely without onnxruntime-web', async (t) => {

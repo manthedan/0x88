@@ -208,23 +208,17 @@ onMount(() => {
       <summary>Advanced settings &amp; diagnostics</summary>
       <div class="row">
         <div class="field wide"><label for="lc0PresetSelect">LC0 engine preset</label>
-          <select id="lc0PresetSelect"><option value="stable">Stable LC0 Small (ORT WebGPU/WASM fallback)</option><option value="benchmarked-small">Fast LC0 Small — best benchmarked eval path (research)</option><option value="custom">Custom / advanced</option></select></div>
-        <div id="lc0PresetNote" class="preset-note small">Stable default. Use the fast preset to test whether faster eval helps fixed-time arena strength.</div>
+          <select id="lc0PresetSelect"><option value="stable">Stable LC0 Small (ORT WebGPU/WASM fallback)</option><option value="custom">Custom / advanced</option></select></div>
+        <div id="lc0PresetNote" class="preset-note small">Stable default: LC0 Small via ORT with WebGPU/WASM fallback.</div>
         <details id="lc0AdvancedRuntime" class="advanced-runtime">
           <summary>Advanced LC0 runtime knobs</summary>
           <div class="row">
             <div class="field"><label for="lc0RuntimeSelect">LC0 backend</label>
-              <select id="lc0RuntimeSelect"><option value="onnx">ORT ONNX</option><option value="hybrid-ort-heads">WGSL encoder + ORT heads</option><option value="hybrid-wgsl-heads">WGSL encoder + WGSL heads (experimental)</option></select></div>
+              <select id="lc0RuntimeSelect"><option value="onnx">ORT ONNX</option></select></div>
             <div class="field"><label for="lc0BatchSizeInput">LC0 search batch</label>
               <input id="lc0BatchSizeInput" type="number" min="1" max="64" step="1" value="1" /></div>
             <div class="field"><label for="lc0BatchPipelineDepthInput">LC0 pipeline</label>
               <input id="lc0BatchPipelineDepthInput" type="number" min="1" max="16" step="1" value="1" /></div>
-            <div class="field"><label for="lc0InputBackendSelect">LC0 input</label>
-              <select id="lc0InputBackendSelect"><option value="js">JS</option><option value="wasm">WASM</option><option value="wgsl">WGSL</option></select></div>
-            <div class="field"><label for="lc0EncoderKernelSelect">LC0 encoder</label>
-              <select id="lc0EncoderKernelSelect"><option value="hand">Hand WGSL</option><option value="mixed-tvm-ffn">Mixed TVM FFN</option><option value="mixed-tvm-ffn-outproj">Mixed TVM FFN+outproj</option><option value="mixed-tvm-ffn-smolgen-project">Mixed TVM FFN+smolgen project</option><option value="tvm-packed-f16">TVM packed f16</option></select></div>
-            <div class="field"><label for="lc0LegalPriorsSelect">LC0 legal priors</label>
-              <select id="lc0LegalPriorsSelect"><option value="js">JS</option><option value="wasm">WASM</option><option value="gpu">GPU legal (WGSL heads)</option></select></div>
           </div>
         </details>
         <div class="field"><label for="delayInput">Delay ms</label>
@@ -249,12 +243,9 @@ onMount(() => {
     <div hidden>
       <select id="lc0PresetSelect"><option value="stable">Stable</option></select>
       <div id="lc0PresetNote"></div>
-      <details id="lc0AdvancedRuntime"><select id="lc0RuntimeSelect"><option value="onnx">ORT ONNX</option><option value="hybrid-ort-heads">WGSL encoder + ORT heads</option><option value="hybrid-wgsl-heads">WGSL encoder + WGSL heads (experimental)</option><option value="whole-onnx-webgpu">TVM whole-model WebGPU (fast, small net)</option></select>
+      <details id="lc0AdvancedRuntime"><select id="lc0RuntimeSelect"><option value="onnx">ORT ONNX</option></select>
         <input id="lc0BatchSizeInput" type="number" value="1" />
         <input id="lc0BatchPipelineDepthInput" type="number" value="1" />
-        <select id="lc0InputBackendSelect"><option value="js">JS</option><option value="wasm">WASM</option><option value="wgsl">WGSL</option></select>
-        <select id="lc0EncoderKernelSelect"><option value="hand">Hand WGSL</option><option value="mixed-tvm-ffn">Mixed TVM FFN</option><option value="mixed-tvm-ffn-outproj">Mixed TVM FFN+outproj</option><option value="mixed-tvm-ffn-smolgen-project">Mixed TVM FFN+smolgen project</option><option value="tvm-packed-f16">TVM packed f16</option></select>
-        <select id="lc0LegalPriorsSelect"><option value="js">JS</option><option value="wasm">WASM</option><option value="gpu">GPU legal (WGSL heads)</option></select>
       </details>
       <input id="delayInput" type="number" value="250" />
       <input id="cacheEntriesInput" type="number" value="2048" />

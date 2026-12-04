@@ -245,7 +245,7 @@ export function createPlayEngines(deps: PlayEngineDeps) {
       key,
       {
         spec: { id: 's4fix-v-ema', modelId: 's4fix-v-ema', label: 'Centipawn', onnx: assets.onnx, meta: assets.meta, runtime: 'ort' },
-        options: { runtime: 'ort', fallback: true, audit: { surface: 'play' } },
+        options: { runtime: 'ort', audit: { surface: 'play' } },
         maxEntries: 4096,
         label: 'centipawn-play:ort',
       },
