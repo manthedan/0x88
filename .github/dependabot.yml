@@ -13,6 +13,13 @@ updates:
     ignore:
       - dependency-name: typescript
         versions: [">=7.0.0 <8.0.0"]
+      # Exact-pinned at 1.27.0 after WebGPU A/B regressions on 1.30+ (27-82%
+      # warm-eval slowdown and GPU output drift); upgrade only after a passing
+      # WebGPU A/B benchmark.
+      - dependency-name: onnxruntime-web
+        update-types:
+          - version-update:semver-minor
+          - version-update:semver-patch
 
   - package-ecosystem: github-actions
     directory: /
