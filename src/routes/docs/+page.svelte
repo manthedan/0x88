@@ -810,7 +810,7 @@ onMount(() => {
       <dt>Manifest</dt><dd><a href="/models/lc0/manifest.json">/models/lc0/manifest.json</a></dd>
       <dt>Packaging</dt><dd><a href="https://github.com/manthedan/0x88" rel="noopener">github.com/manthedan/0x88</a> (browser runtime, ONNX export &amp; quantization scripts)</dd>
     </dl>
-    <p>Leela Chess Zero is an open-source UCI engine that combines neural-network policy and value evaluation with Monte Carlo tree search. 0x88 does not compile the upstream C++ engine into WebAssembly. It exports selected Lc0 network weights (T1, T3, and BT4) to browser formats, evaluates them with ONNX Runtime WebGPU or custom WebGPU kernels, and searches them with 0x88's own PUCT implementation.</p>
+    <p>Leela Chess Zero is an open-source UCI engine that combines neural-network policy and value evaluation with Monte Carlo tree search. 0x88 does not compile the upstream C++ engine into WebAssembly. It exports selected Lc0 network weights (T1, T3, and BT4) to ONNX, evaluates them with ONNX Runtime Web (WebGPU with WASM fallback), and searches them with 0x88's own PUCT implementation.</p>
     <details>
       <summary>Architecture &amp; packaging details</summary>
       <div class="details-body">
@@ -953,7 +953,7 @@ onMount(() => {
 
   <div class="callout info">
     <h4 id="neural-stable-baseline">Stable baseline</h4>
-    <p><strong>ONNX Runtime WebGPU</strong> is the stable neural baseline and rollback path. TVMJS, custom WGSL, WebNN, and QDQ artifacts all need to prove themselves against ORT WebGPU with fixture drift and search-move gates before they can become product defaults. Historical Centipawn TVMJS artifacts cleared gates for an older model only. The served s4fix EMA model is ORT-only; it has no compiled runtime.</p>
+    <p><strong>ONNX Runtime WebGPU</strong> is the production neural runtime (with ORT WASM fallback). QDQ and WebNN options are gated against ORT WebGPU with fixture drift and search-move checks. Earlier TVMJS and custom WGSL runtime experiments were retired; Lc0, Maia3, and the served Centipawn s4fix EMA model all run on ORT.</p>
   </div>
 
   <table style="width:100%; border-collapse:collapse; font-size:13px; margin:8px 0 24px">
@@ -967,23 +967,13 @@ onMount(() => {
     <tbody>
       <tr>
         <td style="padding:10px; border-bottom:1px solid var(--rule); font-weight:600">ONNX WebGPU</td>
-        <td style="padding:10px; border-bottom:1px solid var(--rule)">ONNX Runtime Web running LC0/Maia models on the browser GPU, with ORT WASM as fallback/control.</td>
-        <td style="padding:10px; border-bottom:1px solid var(--rule)">Stable default baseline for neural models where WebGPU is available.</td>
+        <td style="padding:10px; border-bottom:1px solid var(--rule)">ONNX Runtime Web running LC0/Maia/Centipawn models on the browser GPU, with ORT WASM as fallback/control.</td>
+        <td style="padding:10px; border-bottom:1px solid var(--rule)">Production default runtime for neural models where WebGPU is available.</td>
       </tr>
       <tr>
         <td style="padding:10px; border-bottom:1px solid var(--rule); font-weight:600">ONNX QDQ</td>
         <td style="padding:10px; border-bottom:1px solid var(--rule)">Weight-only int8 quantize/dequantize ONNX graphs: smaller files, float compute after in-graph dequantization.</td>
         <td style="padding:10px; border-bottom:1px solid var(--rule)">Per-model promotion after real chess fixture/search drift gates; mainly a download/cache win.</td>
-      </tr>
-      <tr>
-        <td style="padding:10px; border-bottom:1px solid var(--rule); font-weight:600">Custom WGSL</td>
-        <td style="padding:10px; border-bottom:1px solid var(--rule)">Hand-written WebGPU kernels for hot LC0 subgraphs: encoder blocks, heads, legal-prior/readback experiments.</td>
-        <td style="padding:10px; border-bottom:1px solid var(--rule)">Explicit hybrid/runtime lane; parity and readback/batch-fill evidence decide promotion.</td>
-      </tr>
-      <tr>
-        <td style="padding:10px; border-bottom:1px solid var(--rule); font-weight:600">TVMJS WebGPU</td>
-        <td style="padding:10px; border-bottom:1px solid var(--rule)">Compiler path from ONNX to TVM Relax to browser-loadable TVMJS wasm plus WebGPU pipelines.</td>
-        <td style="padding:10px; border-bottom:1px solid var(--rule)">Historical Centipawn model only, not the served s4fix EMA graph. Other compiled models remain research/opt-in pending separate hosting, provenance, and cross-device gates.</td>
       </tr>
       <tr>
         <td style="padding:10px; font-weight:600">ORT WebNN EP</td>
