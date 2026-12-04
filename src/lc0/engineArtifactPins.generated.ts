@@ -70,21 +70,6 @@ export const ENGINE_ARTIFACT_PINS = {
     bytes: 394849,
     br: '6145c2820e3fc85150f8dcc49b99b16d3085bf7a2432b47b59c25ada59f6fd20',
   },
-  '/reckless/reckless-browser-api-simd128-external.wasm': {
-    sha256: '0d94778815cb15891404f324ecf19b4aa1faadd0877b6f6382feb7755a60733a',
-    bytes: 1259758,
-    br: 'db03a2de379e8146c5dfb047be859f63ce82e3e48c95079a9ddce940d6de21c7',
-  },
-  '/reckless/reckless-browser-api-simd128.wasm': {
-    sha256: '9d79c86077f56688424c8dc4ad84a97a0d39eadb6a41bce76e3dcd55a2dcc84b',
-    bytes: 64526504,
-    br: '2d2ff835625e0ece1b370f8c9a9e6f63c82c1c8844d4e523ea031419a843dfda',
-  },
-  '/reckless/reckless-browser-api.wasm': {
-    sha256: '5598ed8c4e60cd231cd4da5b08be52f6b2e1e390b3bd25aaf0f2cc4addc438df',
-    bytes: 64524888,
-    br: 'd1db5fc254d8130d39f16cb60963ba3b90d1706133481a76b856607a281768b1',
-  },
   '/reckless/reckless-relaxed-simd128.wasm': {
     sha256: '9f7a707306870793b483a7dd920a6fb33b9b45339dc7c5e1807dbe4a24261ec5',
     bytes: 64577382,

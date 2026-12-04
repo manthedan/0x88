@@ -151,14 +151,11 @@ worse unless size/init benefit justified it. Preserve those semantic/search
 checks. Quantization or f16 reordering needs its own explicit model-specific
 tolerances; do not silently loosen a simplification gate.
 
-Use maintained, model-specific gates: LC0 fixture/search harnesses and the
-`ort-profile` / `search-ab` candidates in `scripts/kernel_hillclimb/`, or the
-Maia3 paired ORT reference workflow in
-[`maia3_graph_rewrite_2026-11.md`](./maia3_graph_rewrite_2026-11.md). Maia input
-encoding tests alone do not validate a rewritten output graph. Record the
+Use maintained, model-specific gates: LC0 fixture/search parity tests and paired
+ORT reference comparisons (`docs/model_provenance/maia3.md` for Maia3). Maia
+input encoding tests alone do not validate a rewritten output graph. Record the
 candidate/reference URLs, effective provider, threads, fixtures, numerical
-errors and search results before publication. The released Small outcome is in
-[`lc0_small_splitk_2026-11.md`](./lc0_small_splitk_2026-11.md).
+errors and search results before publication.
 
 The old generic `eval/onnx_parity_check.mjs` and
 `eval/puct_batch_benchmark.mjs` were removed in commit `004504e` (2026-06-11).
@@ -176,7 +173,3 @@ A neural runtime lane can be considered for product use only when it has:
 5. cold-start, warm-eval, memory/transfer, and cache measurements;
 6. release-hosting policy for generated artifacts and derived models;
 7. a rollback path to ORT ONNX WebGPU or ORT WASM.
-
-Related docs: [`lc0_tvmjs_research_runbook.md`](lc0_tvmjs_research_runbook.md),
-[`lc0web_custom_inference_checkpoint.md`](lc0web_custom_inference_checkpoint.md),
-[`lc0_t3_qdq_webnn_2026-06-10.md`](lc0_t3_qdq_webnn_2026-06-10.md).

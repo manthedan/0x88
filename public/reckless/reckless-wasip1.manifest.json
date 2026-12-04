@@ -14,7 +14,7 @@
     "script": "scripts/build_reckless_release_assets.mjs",
     "command": "npm run reckless:build-release",
     "patches": [],
-    "toolchain": "rustc 1.95.0 (59807616e 2026-04-14), wasm32-wasip1 (scalar, SIMD, relaxed SIMD, external NNUE and browser API)."
+    "toolchain": "rustc 1.95.0 (59807616e 2026-04-14), wasm32-wasip1 (scalar, SIMD, relaxed SIMD, and external NNUE)."
   },
   "artifacts": [
     {
@@ -78,54 +78,6 @@
         "brotli": {
           "bytes": 43029151,
           "ratio": 0.6663
-        }
-      }
-    },
-    {
-      "path": "public/reckless/reckless-browser-api.wasm",
-      "bytes": 64524888,
-      "sha256": "5598ed8c4e60cd231cd4da5b08be52f6b2e1e390b3bd25aaf0f2cc4addc438df",
-      "compression": {
-        "note": "Estimated precompressed transfer sizes using Node zlib gzip level 9 and brotli quality 4; actual CDN/server settings may differ.",
-        "gzip": {
-          "bytes": 43846302,
-          "ratio": 0.6795
-        },
-        "brotli": {
-          "bytes": 43011145,
-          "ratio": 0.6666
-        }
-      }
-    },
-    {
-      "path": "public/reckless/reckless-browser-api-simd128.wasm",
-      "bytes": 64526504,
-      "sha256": "9d79c86077f56688424c8dc4ad84a97a0d39eadb6a41bce76e3dcd55a2dcc84b",
-      "compression": {
-        "note": "Estimated precompressed transfer sizes using Node zlib gzip level 9 and brotli quality 4; actual CDN/server settings may differ.",
-        "gzip": {
-          "bytes": 43846413,
-          "ratio": 0.6795
-        },
-        "brotli": {
-          "bytes": 43009111,
-          "ratio": 0.6665
-        }
-      }
-    },
-    {
-      "path": "public/reckless/reckless-browser-api-simd128-external.wasm",
-      "bytes": 1259758,
-      "sha256": "0d94778815cb15891404f324ecf19b4aa1faadd0877b6f6382feb7755a60733a",
-      "compression": {
-        "note": "Estimated precompressed transfer sizes using Node zlib gzip level 9 and brotli quality 4; actual CDN/server settings may differ.",
-        "gzip": {
-          "bytes": 169990,
-          "ratio": 0.1349
-        },
-        "brotli": {
-          "bytes": 175404,
-          "ratio": 0.1392
         }
       }
     },
@@ -216,15 +168,15 @@
       "sourceUrl": "https://github.com/codedeliveryservice/Reckless.git",
       "rawSha256": "7f587dfb1fe5d74d53909328afa6fd51650c8c7f45907602db7fbb1e52948c61",
       "licenseNote": "Reckless embeds and distributes this NNUE with the AGPL-3.0 engine source; preserve corresponding source archives with public WASM distribution.",
-      "embeddedIn": "public/reckless/reckless.wasm, public/reckless/reckless-simd128.wasm, public/reckless/reckless-relaxed-simd128.wasm, public/reckless/reckless-browser-api.wasm, public/reckless/reckless-browser-api-simd128.wasm, and public/reckless/reckless-v60-7f587dfb.nnue for the explicit external-NNUE WASI and browser API prototypes"
+      "embeddedIn": "public/reckless/reckless.wasm, public/reckless/reckless-simd128.wasm, public/reckless/reckless-relaxed-simd128.wasm, and public/reckless/reckless-v60-7f587dfb.nnue for the explicit external-NNUE WASI prototype"
     }
   ],
   "totals": {
-    "bytes": 566758793,
-    "gzipBytes": 441525577,
-    "brotliBytes": 436444804,
-    "gzipRatio": 0.779,
-    "brotliRatio": 0.7701
+    "bytes": 436447643,
+    "gzipBytes": 353662872,
+    "brotliBytes": 350249144,
+    "gzipRatio": 0.8103,
+    "brotliRatio": 0.8025
   },
   "sourceArchive": {
     "required": true,

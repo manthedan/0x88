@@ -22,8 +22,7 @@ and arena results that remain meaningful as engines gain threads.
 2. **Turns are sequential within a game, not across the Arena.** Neural or
    threaded-engine schedules remain serial and use exclusive CPU leases.
    Eligible CPU-only schedules can run bounded parallel games with private
-   single-threaded seats and memory admission. Ponder remains off. See
-   [`arena_parallel_games_2026-10.md`](./arena_parallel_games_2026-10.md).
+   single-threaded seats and memory admission. Ponder remains off.
 
 ## Architecture
 
@@ -99,10 +98,7 @@ low-tier devices.
 3. **Additional CPU threading — superseded, not an active next step.** The
    July Stormphrax/Node Lazy-SMP prototype rejected promotion on its measured
    fixed-time workload; browser bootstrap was untested. This was not a direct
-   threaded-Reckless measurement. Historical alternatives are retained in
-   [`reckless_wasm_optimization_notes.md`](./reckless_wasm_optimization_notes.md#historical-threading-alternatives-2026-06-recommendation-superseded-in-july)
-   and the verdict in
-   [`threaded_emscripten_smp_prototype_2026-07-25.md`](./threaded_emscripten_smp_prototype_2026-07-25.md).
+   threaded-Reckless measurement.
 4. **GPU eval-broker consolidation**: one evaluator service per model with
    weighted batch quotas for multi-LC0 analysis; BT4 tiered gate rides
    alongside.

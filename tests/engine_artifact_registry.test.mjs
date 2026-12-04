@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
   BROWSER_ENGINE_ASSET_GROUPS,
   buildArtifactReleaseCatalog,
@@ -66,6 +71,50 @@ test('Reckless registry includes the external SIMD WASI artifact', () => {
   assert.ok(group);
   assert.equal(group.command, 'npm run reckless:build-release');
   assert.ok(group.optionalAssets.includes('/reckless/reckless-simd128-external.wasm'));
+});
+
+test('Reckless manifest writer accepts exactly the outputs of reckless:build-production', () => {
+  const root = mkdtempSync(join(tmpdir(), 'reckless-manifest-outputs-'));
+  try {
+    mkdirSync(join(root, 'public/reckless'), { recursive: true });
+    const outputs = [
+      'public/reckless/reckless.wasm',
+      'public/reckless/reckless-simd128.wasm',
+      'public/reckless/reckless-simd128-external.wasm',
+      'public/reckless/reckless-relaxed-simd128.wasm',
+      'public/reckless/reckless-v60-7f587dfb.nnue',
+      'public/reckless/reckless-scalar-corresponding-source.tar.gz',
+      'public/reckless/reckless-simd128-corresponding-source.tar.gz',
+      'public/reckless/reckless-simd128-external-corresponding-source.tar.gz',
+      'public/reckless/reckless-relaxed-simd128-corresponding-source.tar.gz',
+    ];
+    for (const file of outputs) writeFileSync(join(root, file), Buffer.from(file));
+    const script = fileURLToPath(new URL('../scripts/write_engine_artifact_manifest.mjs', import.meta.url));
+    const outPath = join(root, 'public/reckless/reckless-wasip1.manifest.json');
+    const result = spawnSync(
+      process.execPath,
+      [
+        script,
+        'reckless',
+        '--source-archive',
+        'public/reckless/reckless-scalar-corresponding-source.tar.gz',
+        '--source-url',
+        '/reckless/reckless-scalar-corresponding-source.tar.gz',
+        '--out',
+        outPath,
+        '--skip-compression-estimates',
+      ],
+      { cwd: root, encoding: 'utf8', timeout: 15_000 },
+    );
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+    const manifest = JSON.parse(readFileSync(outPath, 'utf8'));
+    assert.deepEqual(
+      manifest.artifacts.map((entry) => entry.path),
+      outputs,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('external artifact classifier covers deployable binaries and keeps manifests', () => {

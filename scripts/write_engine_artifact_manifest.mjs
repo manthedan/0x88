@@ -133,16 +133,13 @@ const CONFIGS = {
       command: 'npm run reckless:build-release',
       patches: [],
       toolchain:
-        'Rust cargo with wasm32-wasip1 target; scalar, SIMD, relaxed-SIMD, explicit non-default external-NNUE WASI prototype, and browser-API builds from the pinned Reckless source.',
+        'Rust cargo with wasm32-wasip1 target; scalar, SIMD, relaxed-SIMD, and explicit non-default external-NNUE WASI builds from the pinned Reckless source.',
     },
     artifacts: [
       'public/reckless/reckless.wasm',
       'public/reckless/reckless-simd128.wasm',
       'public/reckless/reckless-simd128-external.wasm',
       'public/reckless/reckless-relaxed-simd128.wasm',
-      'public/reckless/reckless-browser-api.wasm',
-      'public/reckless/reckless-browser-api-simd128.wasm',
-      'public/reckless/reckless-browser-api-simd128-external.wasm',
       'public/reckless/reckless-v60-7f587dfb.nnue',
       'public/reckless/reckless-scalar-corresponding-source.tar.gz',
       'public/reckless/reckless-simd128-corresponding-source.tar.gz',
@@ -157,7 +154,7 @@ const CONFIGS = {
         licenseNote:
           'Reckless embeds and distributes this NNUE with the AGPL-3.0 engine source; preserve corresponding source archives with public WASM distribution.',
         embeddedIn:
-          'public/reckless/reckless.wasm, public/reckless/reckless-simd128.wasm, public/reckless/reckless-relaxed-simd128.wasm, public/reckless/reckless-browser-api.wasm, public/reckless/reckless-browser-api-simd128.wasm, and public/reckless/reckless-v60-7f587dfb.nnue for the explicit external-NNUE WASI and browser API prototypes',
+          'public/reckless/reckless.wasm, public/reckless/reckless-simd128.wasm, public/reckless/reckless-relaxed-simd128.wasm, and public/reckless/reckless-v60-7f587dfb.nnue for the explicit external-NNUE WASI prototype',
       },
     ],
   },

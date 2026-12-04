@@ -39,7 +39,7 @@ The WASI patch is intentionally narrow and prototype-oriented:
 - **one-shot**: argv-driven fallback for non-isolated contexts and for apples-to-apples startup-cost measurements;
 - **batch**: benchmark-only argv mode that feeds a full position sweep to one WASI invocation to estimate startup/NNUE amortisation upside.
 
-The persistent runtime is still experimental, but Analysis now uses it when isolation permits. Abort sets the shared stop word and queues `stop`, drains the old `bestmove` before releasing the exclusive request queue, and rejects the cancelled request without publishing its output. A 100 ms watchdog terminates an unresponsive process (including older/custom modules and aborts during cold NNUE initialization). Non-isolated contexts still use one-shot termination. See [the cooperative-cancellation evidence](cpu_coop_cancel_2026-10.md).
+The persistent runtime is still experimental, but Analysis now uses it when isolation permits. Abort sets the shared stop word and queues `stop`, drains the old `bestmove` before releasing the exclusive request queue, and rejects the cancelled request without publishing its output. A 100 ms watchdog terminates an unresponsive process (including older/custom modules and aborts during cold NNUE initialization). Non-isolated contexts still use one-shot termination.
 
 Fast local smoke:
 

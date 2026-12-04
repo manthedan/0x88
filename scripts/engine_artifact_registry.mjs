@@ -178,13 +178,7 @@ export const BROWSER_ENGINE_ASSET_GROUPS = Object.freeze([
     command: 'npm run reckless:build-release',
     docs: 'docs/engine_catalog.md#reckless-family',
     assets: ['/reckless/reckless.wasm', '/reckless/reckless-simd128.wasm', '/reckless/reckless-relaxed-simd128.wasm'],
-    optionalAssets: [
-      '/reckless/reckless-simd128-external.wasm',
-      '/reckless/reckless-browser-api.wasm',
-      '/reckless/reckless-browser-api-simd128.wasm',
-      '/reckless/reckless-browser-api-simd128-external.wasm',
-      '/reckless/reckless-v60-7f587dfb.nnue',
-    ],
+    optionalAssets: ['/reckless/reckless-simd128-external.wasm', '/reckless/reckless-v60-7f587dfb.nnue'],
   },
   {
     family: 'viridithas',

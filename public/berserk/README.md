@@ -38,16 +38,13 @@ The promoted relaxed tier is built `-O2 -flto` (October 2026 compiler matrix:
 about +29% browser NPS, exact search parity); scalar and regular SIMD stay
 `-O2` without LTO. `BERSERK_EMSCRIPTEN_LTO=0` restores the old relaxed build;
 explicit `=1` also allows experiments on other tiers. `BERSERK_EMSCRIPTEN_OPT`
-remains independent. See
-[`docs/cpu_engine_build_flags_matrix_2026-10.md`](../../docs/cpu_engine_build_flags_matrix_2026-10.md).
+remains independent.
 
 The committed relaxed JS/WASM are that LTO build, and the source archive and
 manifest here were regenerated with them. Production still serves the previous
-no-LTO set until the next engine release publishes these files; the matrix doc
-lists exactly what to upload.
+no-LTO set until the next engine release publishes these files.
 
-Smoke the result with `npm run berserk:smoke-emscripten` (Node) or
-`lab/berserk-smoke.html` (browser worker/adapter).
+Smoke the result with `npm run berserk:smoke-emscripten` (Node).
 
 ## Published layout
 

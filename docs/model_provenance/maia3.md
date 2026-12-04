@@ -64,12 +64,10 @@ Promoted 2026-11-11 as `MAIA3_DEFAULT_MODEL_URL`.
 - Size: `27,971,924` bytes
 - SHA-256: `3be705330f38fb0309c82e0ea2f95734ee6bd14fd72eabbad694356bba443246`
   (deterministic with onnx 1.21.0 and numpy 2.4.6)
-- Gates (2026-11-11): Node ORT WASM parity against the QDQ8 file
-  (`scripts/maia3_graph_parity.mjs`, 57 positions, b1 and b11, conditions and
-  Elo grid) is bit-identical; the browser ORT WebGPU gate matches the QDQ8
-  file's WebGPU outputs. All 43 `DequantizeLinear` nodes still fold in the
-  browser. Timings and the full record:
-  [`docs/maia3_graph_rewrite_2026-11.md`](../maia3_graph_rewrite_2026-11.md).
+- Gates (2026-11-11): Node ORT WASM parity against the QDQ8 file (57
+  positions, b1 and b11, conditions and Elo grid) is bit-identical; the browser
+  ORT WebGPU gate matches the QDQ8 file's WebGPU outputs. All 43
+  `DequantizeLinear` nodes still fold in the browser.
 
 ## Licensing / compliance notes
 

@@ -1785,7 +1785,7 @@ function renderRecklessRuntimeInfo(): void {
     const targetUrl = status?.wasmUrl ?? variant.wasmUrl;
     const assetUrlText = variant.nnueUrl ? `${targetUrl} + ${variant.nnueUrl}` : targetUrl;
     const loadText = formatRecklessBrowserApiLoadStatus(status?.browserApiLoad);
-    return `${variant.label} · ${mode} · ${sab} · ${assetText} · ${assetUrlText}${loadText ? ` · ${loadText}` : ''}${status?.persistentDisabled ? ' · persistent disabled after fallback' : ''}${asset === 'missing' ? ' · build locally with npm run reckless:build-wasi, reckless:build-simd-wasi, reckless:build-relaxed-simd-wasi, reckless:build-browser-api-simd, reckless:build-browser-api-simd-external, or reckless:build-lite-wasi' : ''}`;
+    return `${variant.label} · ${mode} · ${sab} · ${assetText} · ${assetUrlText}${loadText ? ` · ${loadText}` : ''}${status?.persistentDisabled ? ' · persistent disabled after fallback' : ''}${asset === 'missing' ? ' · build locally with npm run reckless:build-wasi, reckless:build-simd-wasi, reckless:build-relaxed-simd-wasi, reckless:build-simd-wasi-external, or reckless:build-lite-wasi' : ''}`;
   });
   const viridithasRows = activeEngineRows().filter((row) => row.family === 'viridithas');
   const viridithasVariants = viridithasRows.length ? viridithasRows.map((row) => viridithasVariantForKey(row.variant)) : [REQUESTED_VIRIDITHAS_VARIANT];

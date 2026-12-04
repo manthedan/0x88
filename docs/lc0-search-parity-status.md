@@ -109,9 +109,8 @@ missing measurement, not a reason to enable all three. Minimum/check guards
 apply to the heuristic stability modes; root dominance has its own exact
 remaining-budget condition.
 
-[`play_early_stop_2026-10.md`](./play_early_stop_2026-10.md) supplies the later
-Play measurement. Small-Lc0 Play now enables root dominance; big-net Play
-remains fixed-visit. Best-stable/KLD are not promoted by that result. Richer
+Small-Lc0 Play enables root dominance; big-net Play remains fixed-visit.
+Best-stable/KLD are not promoted. Richer
 Q/value stability, difficulty allocation and clock extensions remain separate
 work. This does not strengthen the parity claim into bit-identical native
 visit distributions.

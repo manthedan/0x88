@@ -93,7 +93,6 @@ The early Berserk advice stopped at step 1. That is no longer its current
 status: scalar → SIMD → relaxed SIMD tiers are implemented, with relaxed-first
 selection. The promoted relaxed tier also ships `-O2 -flto` in release
 `2026-11-12.kernel-releases.1`. See [`cpu_engines_simd_audit.md`](./cpu_engines_simd_audit.md)
-and [`cpu_engine_build_flags_matrix_2026-10.md`](./cpu_engine_build_flags_matrix_2026-10.md)
 for the dated gates and portability limits. The intake ladder still applies to
 new engines; it is not an instruction to undo shipped tiers.
 

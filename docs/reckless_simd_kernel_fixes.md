@@ -124,9 +124,3 @@ dot should widen there via VPDPBUSD lowering.
   win is too small to spend parity-risk budget on.
 - `convert_i8_i16` still routes 8 weights through a scalar `i64`; LLVM
   appears to fold this into a vector load. Check codegen before touching.
-
-## Remaining exploration tracks
-
-See [`reckless_wasm_optimization_notes.md`](./reckless_wasm_optimization_notes.md)
-for the unmeasured threats-accumulator swizzle sketch and historical
-threading alternatives, including the later decision not to pursue promotion.
