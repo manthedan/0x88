@@ -41,7 +41,7 @@ test('search.ts is covered by the import walk, not only the PUCT family list', (
   const decision = selectTargetedTests(['src/lc0/search.ts'], graph);
   assert.equal(decision.status, 'run');
   assert.ok(decision.tests.includes('tests/lc0_search.test.mjs'));
-  assert.ok(decision.tests.includes('tests/lc0_engine_battle.test.mjs'));
+  assert.ok(decision.tests.includes('tests/search_worker_init_abort.test.mjs'));
 });
 
 test('an engine adapter change selects that engine family', () => {

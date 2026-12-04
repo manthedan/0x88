@@ -54,7 +54,6 @@ const reloadFunction = slice('async function reloadLc0Backend(', 'async function
 const hiddenFunctions = slice('function hiddenTabActive(', 'function installHiddenTabPause(');
 const criticalHandoff = slice('    pauseAnalysis: (maiaOwner) => {', '    updateView: (moment, lines) => {');
 const navigationFunction = slice('let analysisGameTree = tree;', 'const MAIA3_PANEL_RATINGS');
-const centipawnAvailability = slice('async function refreshCentipawnHybridManifestStatus(', 'function centipawnHistoryFens(');
 
 const T3_ORIGINAL = T3_NET.modelUrl;
 const T3_SPLITK = lc0SplitKUrl(T3_ORIGINAL);
@@ -176,7 +175,7 @@ function element() {
  */
 function centipawnFixture() {
   const fixture = { centipawnVariants: [], pinRetentions: [], engines: null, held: null };
-  const variantOf = (key) => ['bt4-custom', 'bt4-auto', 'bt4-ort'].find((variant) => fixture.engines.centipawnEvaluatorCacheKey(variant) === key) ?? key;
+  const variantOf = (key) => ['bt4-auto', 'bt4-ort', 'bt4-custom'].find((variant) => fixture.engines.centipawnEvaluatorCacheKey(variant) === key) ?? key;
   fixture.variantOf = variantOf;
   fixture.holdCentipawn = () => {
     let release;
@@ -347,7 +346,6 @@ function analysisPage({ rows, searchers, smallLc0Runtime = null, acquireBigNet =
     ${cancelFunctions}
     ${scheduleFunction}
     ${backendFunction}
-    ${centipawnAvailability}
     ${reloadFunction}
     ${analyzeFunction}
     ${navigationFunction}
@@ -360,7 +358,7 @@ function analysisPage({ rows, searchers, smallLc0Runtime = null, acquireBigNet =
       modelProgress: () => modelProgressVisible,
       backendCompletions, backendStarts,
       navigateAutoOff: (replaceTree = false) => { inputEl('autoAnalyze').checked = false; if (replaceTree) tree = { ...tree, current: { ...tree.current } }; afterNavigation(); },
-      refreshCentipawn: refreshCentipawnHybridManifestStatus, centipawnVariants, holdCentipawn, pinRetentions,
+      centipawnVariants, holdCentipawn, pinRetentions,
       snapshotPins: () => engines.analysisRunCentipawnKeys().map(variantOf),
       enterCritical: () => { criticalBusy = true; criticalCallbacks.pauseAnalysis(); },
       settleCritical: () => { criticalBusy = false; criticalCallbacks.settled(); },
@@ -1149,58 +1147,12 @@ for (const showFirst of [false, true]) {
   });
 }
 
-test('Centipawn manifest row fallback invalidates held big-net preparation before snapshot capture', () =>
-  withWorkers({ [T3_ORIGINAL]: [{ servedModelUrl: T3_SPLITK, hold: true }] }, async () => {
-    const t3 = new Bt4WorkerSearcher(T3_NET);
-    try {
-      const page = analysisPage({ rows: [t3Row, { family: 'centipawn', variant: 'bt4-custom', strength: 64 }], searchers: new Map([['t3', t3]]) });
-      const first = page.analyzeCurrent();
-      await until(() => FakeWorker.instances[0]?.release);
-      const revision = page.state().revision;
-      await page.refreshCentipawn();
-      assert.equal(page.state().revision, revision + 1);
-      assert.deepEqual(page.admissions, []);
-      FakeWorker.instances[0].release();
-      await first;
-      await settled(page);
-      assert.deepEqual(page.centipawnVariants, ['bt4-auto']);
-      assert.equal(page.admissions.length, 1);
-      assert.equal(page.admissions[0].rows[1].variant, 'bt4-auto');
-      assert.deepEqual([...page.engineLineCache.keys()].sort(), [...page.admissions[0].rowKeys].sort());
-      assert.deepEqual([...page.completeAnalysisKeys], [page.admissions[0].selectionKey]);
-    } finally {
-      t3.dispose();
-    }
-  }));
-
-test('automatic fallback during backend-only setup cannot recreate a navigation-dropped search', async () => {
-  const page = analysisPage({
-    rows: [
-      { family: 'lc0', variant: 'small', strength: 64 },
-      { family: 'centipawn', variant: 'bt4-custom', strength: 64 },
-    ],
-    searchers: new Map(),
-  });
-  const release = page.holdBackend();
-  const loading = page.loadBackend(false);
-  page.navigateAutoOff(true);
-  await page.refreshCentipawn();
-  assert.equal(page.state().wanted, null);
-  release();
-  await loading;
-  await settled(page);
-  assert.deepEqual(page.admissions, []);
-  assert.deepEqual(page.centipawnVariants, []);
-  await page.analyzeCurrent();
-  assert.deepEqual(page.centipawnVariants, ['bt4-auto']);
-});
-
 test('Stop and hide release removed Centipawn snapshot pins before the old evaluator finishes loading', async () => {
-  const page = analysisPage({ rows: [{ family: 'centipawn', variant: 'bt4-custom', strength: 64 }], searchers: new Map(), smallLc0Runtime: 'onnx' });
+  const page = analysisPage({ rows: [{ family: 'centipawn', variant: 'bt4-auto', strength: 64 }], searchers: new Map(), smallLc0Runtime: 'onnx' });
   const release = page.holdCentipawn();
   const running = page.analyzeCurrent();
   await until(() => page.centipawnVariants.length === 1);
-  assert.deepEqual(page.snapshotPins(), ['bt4-custom']);
+  assert.deepEqual(page.snapshotPins(), ['bt4-auto']);
   page.setRows([{ family: 'lc0', variant: 'small', strength: 64 }], { reloadLc0: false, disposeUnused: true });
   page.stop({ preserveDeferredMaintenance: true });
   page.hide();
@@ -1215,30 +1167,30 @@ test('Stop and hide release removed Centipawn snapshot pins before the old evalu
 });
 
 test('an old evaluator callback cannot release a replacement owner’s Centipawn pins', async () => {
-  const page = analysisPage({ rows: [{ family: 'centipawn', variant: 'bt4-custom', strength: 64 }], searchers: new Map() });
+  const page = analysisPage({ rows: [{ family: 'centipawn', variant: 'bt4-auto', strength: 64 }], searchers: new Map() });
   const releaseOld = page.holdCentipawn();
   const first = page.analyzeCurrent();
   await until(() => page.centipawnVariants.length === 1);
-  page.setRows([{ family: 'centipawn', variant: 'bt4-auto', strength: 64 }]);
+  page.setRows([{ family: 'centipawn', variant: 'bt4-ort', strength: 64 }]);
   const releaseNew = page.holdCentipawn();
   const replacement = page.analyzeCurrent();
   await until(() => page.centipawnVariants.length === 2);
-  assert.deepEqual(page.snapshotPins(), ['bt4-auto']);
+  assert.deepEqual(page.snapshotPins(), ['bt4-ort']);
   releaseOld();
   await first;
-  assert.deepEqual(page.snapshotPins(), ['bt4-auto']);
+  assert.deepEqual(page.snapshotPins(), ['bt4-ort']);
   releaseNew();
   await replacement;
   assert.deepEqual(page.snapshotPins(), []);
 });
 
 test('a settled run keeps the visible Centipawn row’s evaluator alive', async () => {
-  const page = analysisPage({ rows: [{ family: 'centipawn', variant: 'bt4-custom', strength: 64 }], searchers: new Map() });
+  const page = analysisPage({ rows: [{ family: 'centipawn', variant: 'bt4-auto', strength: 64 }], searchers: new Map() });
   await page.analyzeCurrent();
   await settled(page);
-  assert.deepEqual(page.centipawnVariants, ['bt4-custom']);
+  assert.deepEqual(page.centipawnVariants, ['bt4-auto']);
   assert.deepEqual(page.snapshotPins(), []);
-  assert.deepEqual(page.pinRetentions.at(-1), ['bt4-custom'], 'the run pin is gone; the visible row still keeps its evaluator');
+  assert.deepEqual(page.pinRetentions.at(-1), ['bt4-auto'], 'the run pin is gone; the visible row still keeps its evaluator');
 });
 
 test('a stopped big-net search cannot clear the model progress the next owner shows', () =>

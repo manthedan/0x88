@@ -85,16 +85,6 @@
       "reason": "baseline 2026-11-18: pre-existing source-text test, grandfathered; convert to behavior tests when touching it",
       "reads": ["src/lc0/arenaBrowser.ts"]
     },
-    "tests/arena_simul.test.mjs": {
-      "reason": "baseline 2026-11-18: pre-existing source-text test, grandfathered; convert to behavior tests when touching it",
-      "reads": [
-        "src/lc0/arenaBrowser.ts",
-        "src/lc0/arenaScheduleRunner.ts",
-        "src/lc0/arenaSimulWorker.ts",
-        "src/lc0/searchWorkerCore.ts",
-        "src/routes/lab/arena-simul/+page.svelte"
-      ]
-    },
     "tests/arena_timing.test.mjs": {
       "reason": "baseline 2026-11-18: pre-existing source-text test, grandfathered; convert to behavior tests when touching it",
       "reads": ["src/lc0/arenaBrowser.ts"]
@@ -102,10 +92,6 @@
     "tests/arrow_geometry.test.mjs": {
       "reason": "checks CHESSGROUND_SHAPES_LAYER_OPACITY matches the .cg-shapes opacity in the vendored chessground.base.css (moved from public/ to src/styles/)",
       "reads": ["src/styles/chessground.base.css"]
-    },
-    "tests/batching_strength.test.mjs": {
-      "reason": "baseline 2026-11-18: pre-existing source-text test, grandfathered; convert to behavior tests when touching it",
-      "reads": ["src/lc0/onnxEvaluator.ts", "src/lc0/searchWorkerCore.ts"]
     },
     "tests/bignet_progress_ownership.test.mjs": {
       "reason": "baseline 2026-11-18: pre-existing source-text test, grandfathered; convert to behavior tests when touching it",
@@ -163,7 +149,7 @@
     },
     "tests/engine_artifact_cache.test.mjs": {
       "reason": "baseline 2026-11-18: pre-existing source-text test, grandfathered; convert to behavior tests when touching it",
-      "reads": ["src/lc0/emscriptenUciEngine.ts", "src/lc0/recklessBrowserApiWorker.ts", "src/lc0/recklessWasiWorker.ts", "src/lc0/stockfishEngine.ts"]
+      "reads": ["src/lc0/emscriptenUciEngine.ts", "src/lc0/recklessWasiWorker.ts", "src/lc0/stockfishEngine.ts"]
     },
     "tests/engine_integrity_registry.test.mjs": {
       "reason": "not a text read: builds child-process import paths from engine module names, so it still breaks on renames",
@@ -212,10 +198,6 @@
         "src/lib/components/SocialMeta.svelte"
       ]
     },
-    "tests/feature_walk.test.mjs": {
-      "reason": "asserts the root layout sets data-hydrated, the walker's post-hydration readiness signal",
-      "reads": ["src/routes/+layout.svelte"]
-    },
     "tests/hidden_tab_pause.test.mjs": {
       "reason": "baseline 2026-11-18: pre-existing source-text test, grandfathered; convert to behavior tests when touching it",
       "reads": ["src/lc0/analysisBrowser.ts"]
@@ -226,27 +208,11 @@
     },
     "tests/large_net_consent.test.mjs": {
       "reason": "baseline 2026-11-18: pre-existing source-text test, grandfathered; convert to behavior tests when touching it",
-      "reads": ["src/lib/components/PhoneLargeNetPreference.svelte", "src/routes/lab/mobile-soak/+page.svelte"]
-    },
-    "tests/lc0_reckless_external_nnue.test.mjs": {
-      "reason": "baseline 2026-11-18: pre-existing source-text test, grandfathered; convert to behavior tests when touching it",
-      "reads": ["src/lc0/engineProvision.ts", "src/lc0/recklessBenchmark.ts"]
+      "reads": ["src/lib/components/PhoneLargeNetPreference.svelte"]
     },
     "tests/lc0_small_model_selection.test.mjs": {
       "reason": "baseline 2026-11-18: pre-existing source-text test, grandfathered; convert to behavior tests when touching it",
       "reads": ["src/lc0/analysisBrowser.ts", "src/lc0/arenaBrowser.ts", "src/lc0/playBrowser.ts"]
-    },
-    "tests/lc0_tvm_wgsl_generation.test.mjs": {
-      "reason": "baseline 2026-11-18: pre-existing source-text test, grandfathered; convert to behavior tests when touching it",
-      "reads": ["src/lc0/generated/tvmPackedF16Wgsl.ts"]
-    },
-    "tests/lc0_wgsl_kernel_probe.test.mjs": {
-      "reason": "baseline 2026-11-18: pre-existing source-text test, grandfathered; convert to behavior tests when touching it",
-      "reads": ["src/lc0/wgslMatmulAddProbe.ts"]
-    },
-    "tests/lc0_wgsl_readback_lifecycle.test.mjs": {
-      "reason": "baseline 2026-11-18: pre-existing source-text test, grandfathered; convert to behavior tests when touching it",
-      "reads": ["src/lc0/wgslMatmulAddProbe.ts"]
     },
     "tests/maia3_owner_recovery.test.mjs": {
       "reason": "baseline 2026-11-18: pre-existing source-text test, grandfathered; convert to behavior tests when touching it",
@@ -264,10 +230,6 @@
       "reason": "slices controller functions out of the source to run them in isolation; importing the controller module mounts DOM state at load (Maia reload and Arena residency reconciliation)",
       "reads": ["src/lc0/analysisBrowser.ts", "src/lc0/arenaBrowser.ts"]
     },
-    "tests/mobile_soak_controller.test.mjs": {
-      "reason": "baseline 2026-11-18: pre-existing source-text test, grandfathered; convert to behavior tests when touching it",
-      "reads": ["src/lc0/mobileSoakEngines.ts"]
-    },
     "tests/not_found_page.test.mjs": {
       "reason": "checks the mounted site error page removes the static no-JS not-found copy that 404.html ships",
       "reads": ["src/routes/+error.svelte"]
@@ -282,7 +244,7 @@
     },
     "tests/ort_device_loss.test.mjs": {
       "reason": "baseline 2026-11-18: pre-existing source-text test, grandfathered; convert to behavior tests when touching it",
-      "reads": ["src/lc0/batchingStrengthBrowser.ts", "src/lc0/maia3Worker.ts", "src/lc0/policyOnlyBrowser.ts", "src/lc0/searchWorkerCore.ts"]
+      "reads": ["src/lc0/maia3Worker.ts", "src/lc0/searchWorkerCore.ts"]
     },
     "tests/ort_fallback_policy.test.mjs": {
       "reason": "runs the module-private EP resolution and artifact lock together; the lock state is per-thread module state with no export to drive it",
@@ -302,7 +264,6 @@
         "src/lib/buildScope.ts",
         "src/lib/chunkLoadError.ts",
         "src/lib/docsNavigation.ts",
-        "src/lib/memprobe.ts",
         "src/lib/nav.ts",
         "src/lib/routeController.ts",
         "src/lib/site.ts"
@@ -319,10 +280,6 @@
     "tests/pending_play_input.test.mjs": {
       "reason": "baseline 2026-11-18: pre-existing source-text test, grandfathered; convert to behavior tests when touching it",
       "reads": ["src/lc0/playBrowser.ts"]
-    },
-    "tests/perf_routes.test.mjs": {
-      "reason": "asserts these files are inputs to the perf harness identity hash (resume refuses a changed harness)",
-      "reads": ["src/chess/board.ts", "src/chess/moveCodec.ts", "src/chess/movegen.ts", "src/chess/san.ts"]
     },
     "tests/phone_download_ownership.test.mjs": {
       "reason": "baseline 2026-11-18: pre-existing source-text test, grandfathered; convert to behavior tests when touching it",
@@ -360,11 +317,9 @@
         "src/lc0/arenaBrowser.ts",
         "src/lc0/play/playOverrides.ts",
         "src/lc0/playBrowser.ts",
-        "src/lc0/policyOnlyBrowser.ts",
         "src/lib/chunkLoadError.ts",
         "src/routes/app/analysis/+page.svelte",
-        "src/routes/app/play/+page.svelte",
-        "src/routes/single-engine/+page.svelte"
+        "src/routes/app/play/+page.svelte"
       ]
     },
     "tests/play_navigation.test.mjs": {
@@ -386,10 +341,6 @@
     "tests/smoke.test.mjs": {
       "reason": "baseline 2026-11-18: pre-existing source-text test, grandfathered; convert to behavior tests when touching it",
       "reads": ["src/index.ts"]
-    },
-    "tests/squareformer_tvm_hybrid_evaluator.test.mjs": {
-      "reason": "derives the fake artifact manifest's array keys from the evaluator's arrays.<key>.file reads, so the cancellation fixture covers every weight the loader fetches",
-      "reads": ["src/nn/squareformerTvmHybridEvaluator.ts"]
     },
     "tests/substrate.test.mjs": {
       "reason": "baseline 2026-11-18: pre-existing source-text test, grandfathered; convert to behavior tests when touching it",

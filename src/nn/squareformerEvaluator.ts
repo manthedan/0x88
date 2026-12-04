@@ -2,7 +2,7 @@ import type * as v from 'valibot';
 import { type BoardState, boardToFen, type Color, opposite, type PieceRole, parseFen } from '../chess/board.ts';
 import { isStmWhiteRankflip, normalizedMoveToOriginal, normalizePositionForStmWhite, rankFlipSquare } from '../chess/boardNormalization.ts';
 import { repetitionKey, repetitionKeyFromFen, rootRepetitionKeyFromFen } from '../chess/drawRules.ts';
-import { type Move, moveToActionId } from '../chess/moveCodec.ts';
+import { moveToActionId } from '../chess/moveCodec.ts';
 import { moveToSquareformerPolicyIndex } from '../chess/moveEncodings.ts';
 import { isSquareAttacked, legalMoves } from '../chess/movegen.ts';
 import { ExclusiveQueue } from '../lc0/exclusiveQueue.ts';
@@ -188,22 +188,7 @@ export function squareformerCompactInput(
   return data;
 }
 
-export function squareformerLegalCandidateInputs(
-  boards: BoardState[],
-  width: number,
-  contexts: EvaluationContext[] = [],
-  dtype: CompactIndexDtype = 'int64',
-): { moves: Move[][]; classes: CompactIndexArray; width: number } {
-  const moves = boards.map((board, i) => contexts[i]?.legalMoves ?? legalMoves(board));
-  const classes = makeCompactArray(boards.length * width, dtype);
-  for (let i = 0; i < moves.length; i++) {
-    for (let j = 0; j < Math.min(width, moves[i].length); j++) setCompact(classes, i * width + j, moveToSquareformerPolicyIndex(moves[i][j]));
-  }
-  return { moves, classes, width };
-}
-
 export const THREATGRAPH_SQUARE_SUMMARY_V1_FEATURES = 28;
-export const THREATGRAPH_SQUARE_SUMMARY_V2_FEATURES = 64;
 export const THREATGRAPH_SQUARE_SUMMARY_V1_FEATURE_NAMES = [
   'stm_attackers_pawn_count',
   'stm_attackers_knight_count',
@@ -234,56 +219,6 @@ export const THREATGRAPH_SQUARE_SUMMARY_V1_FEATURE_NAMES = [
   'chebyshev_distance_to_stm_king_clip8',
   'chebyshev_distance_to_opp_king_clip8',
 ] as const;
-export const THREATGRAPH_SQUARE_SUMMARY_V2_EXTRA_FEATURE_NAMES = [
-  'source_forks_ge2_enemy_minor_or_better_targets',
-  'source_forks_two_enemy_rook_or_better_targets',
-  'source_attacks_undefended_enemy_queen_or_rook',
-  'source_attacks_enemy_king_ring_and_material_target',
-  'source_sole_defender_of_ge2_own_attacked_targets',
-  'source_sole_defender_of_own_queen_or_rook_attacked',
-  'source_blocks_friendly_rooklike_attack_on_enemy_queen_or_king',
-  'source_blocks_friendly_bishoplike_attack_on_enemy_queen_or_king',
-  'occupant_is_fork_target',
-  'occupant_is_high_value_fork_target',
-  'occupant_safe_mobility_bucket_clip3',
-  'occupant_guarded_only_by_attacked_or_overloaded_defender',
-  'outgoing_attacks_enemy_pawn_count_clip3',
-  'outgoing_attacks_enemy_minor_count_clip3',
-  'outgoing_attacks_enemy_rook_count_clip3',
-  'outgoing_attacks_enemy_queen_count_clip3',
-  'outgoing_attacks_enemy_king_ring_count_clip3',
-  'outgoing_attacks_enemy_escape_candidate_count_clip3',
-  'outgoing_defends_own_pawn_count_clip3',
-  'outgoing_defends_own_minor_count_clip3',
-  'outgoing_defends_own_rook_count_clip3',
-  'outgoing_defends_own_queen_count_clip3',
-  'outgoing_defends_own_king_ring_count_clip3',
-  'outgoing_defends_own_escape_candidate_count_clip3',
-  'piece_pinned_to_own_king_by_rooklike',
-  'piece_pinned_to_own_king_by_bishoplike',
-  'piece_relatively_pinned_to_own_queen_or_rook',
-  'piece_pins_enemy_to_enemy_king',
-  'piece_pins_enemy_to_enemy_queen_or_rook',
-  'piece_has_xray_or_skewer_pressure_on_enemy_queen_or_king',
-  'square_is_own_king_escape_candidate',
-  'own_king_escape_candidate_attacked_by_opp',
-  'own_king_escape_candidate_defended_by_stm_nonking',
-  'square_is_enemy_king_escape_candidate',
-  'enemy_king_escape_candidate_attacked_by_stm',
-  'enemy_king_escape_candidate_defended_by_opp_nonking',
-] as const;
-export const THREATGRAPH_SQUARE_SUMMARY_V2_FEATURE_NAMES = [
-  ...THREATGRAPH_SQUARE_SUMMARY_V1_FEATURE_NAMES,
-  ...THREATGRAPH_SQUARE_SUMMARY_V2_EXTRA_FEATURE_NAMES,
-] as const;
-export const THREATGRAPH_SQUARE_SUMMARY_V1_SWAP_MOBILITY_OUTGOING_FEATURES = 28;
-export const THREATGRAPH_SQUARE_SUMMARY_V1_SWAP_MOBILITY_OUTGOING_SCHEMA = 'threatgraph_square_summary_v1_swap_mobility_outgoing_28';
-export const THREATGRAPH_SQUARE_SUMMARY_V1_SWAP_MOBILITY_OUTGOING_V2_INDICES = [
-  0, 1, 2, 3, 4, 38, 6, 7, 8, 9, 10, 40, 12, 13, 14, 15, 16, 17, 18, 19, 20, 41, 22, 23, 42, 43, 26, 27,
-] as const;
-export const THREATGRAPH_SQUARE_SUMMARY_V1_SWAP_MOBILITY_OUTGOING_FEATURE_NAMES = THREATGRAPH_SQUARE_SUMMARY_V1_SWAP_MOBILITY_OUTGOING_V2_INDICES.map(
-  (i) => THREATGRAPH_SQUARE_SUMMARY_V2_FEATURE_NAMES[i],
-);
 const ROLE_INDEX: Record<PieceRole, number> = { p: 0, n: 1, b: 2, r: 3, q: 4, k: 5 };
 const ROLE_TYPE: Record<PieceRole, number> = { p: 1, n: 2, b: 3, r: 4, q: 5, k: 6 };
 const ROLE_VALUE_BUCKET: Record<PieceRole, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 20 };
@@ -475,427 +410,6 @@ export function threatgraphSquareSummaryV1(board: BoardState, rankflipColorSwap 
   return out;
 }
 
-function lineDirection(a: number, b: number): readonly [number, number] | null {
-  const df = fileOf(b) - fileOf(a);
-  const dr = rankOf(b) - rankOf(a);
-  if (df === 0 && dr === 0) return null;
-  if (df === 0) return [0, dr > 0 ? 1 : -1];
-  if (dr === 0) return [df > 0 ? 1 : -1, 0];
-  if (Math.abs(df) === Math.abs(dr)) return [df > 0 ? 1 : -1, dr > 0 ? 1 : -1];
-  return null;
-}
-
-function raySquaresFrom(sq: number, direction: readonly [number, number]): number[] {
-  const out: number[] = [];
-  let f = fileOf(sq) + direction[0];
-  let r = rankOf(sq) + direction[1];
-  while (onBoard(f, r)) {
-    out.push(sqIndex(f, r));
-    f += direction[0];
-    r += direction[1];
-  }
-  return out;
-}
-
-function directAttackTargets(board: BoardState, from: number): number[] {
-  const piece = board.squares[from];
-  if (!piece) return [];
-  const color = piece[0] as Color;
-  const role = roleOf(piece);
-  const f0 = fileOf(from);
-  const r0 = rankOf(from);
-  const out: number[] = [];
-  if (role === 'p') {
-    const dr = color === 'w' ? 1 : -1;
-    for (const df of [-1, 1]) {
-      const f = f0 + df;
-      const r = r0 + dr;
-      if (onBoard(f, r)) out.push(sqIndex(f, r));
-    }
-  } else if (role === 'n') {
-    for (const [df, dr] of KNIGHT_DELTAS) {
-      const f = f0 + df;
-      const r = r0 + dr;
-      if (onBoard(f, r)) out.push(sqIndex(f, r));
-    }
-  } else if (role === 'k') {
-    for (const [df, dr] of KING_DELTAS) {
-      const f = f0 + df;
-      const r = r0 + dr;
-      if (onBoard(f, r)) out.push(sqIndex(f, r));
-    }
-  } else if (role === 'b' || role === 'r' || role === 'q') {
-    const dirs: readonly (readonly [number, number])[] = role === 'b' ? BISHOP_DELTAS : role === 'r' ? ROOK_DELTAS : [...BISHOP_DELTAS, ...ROOK_DELTAS];
-    for (const dir of dirs) {
-      for (const sq of raySquaresFrom(from, dir)) {
-        out.push(sq);
-        if (board.squares[sq]) break;
-      }
-    }
-  }
-  return out;
-}
-
-function attackLinks(board: BoardState): { attacksFrom: number[][]; attackersTo: number[][]; defendersTo: number[][] } {
-  const attacksFrom = Array.from({ length: 64 }, () => [] as number[]);
-  const attackersTo = Array.from({ length: 64 }, () => [] as number[]);
-  const defendersTo = Array.from({ length: 64 }, () => [] as number[]);
-  for (let src = 0; src < 64; src++) {
-    const sp = board.squares[src];
-    if (!sp) continue;
-    for (const dst of directAttackTargets(board, src)) {
-      attacksFrom[src].push(dst);
-      attackersTo[dst].push(src);
-      const tp = board.squares[dst];
-      if (tp && tp[0] === sp[0]) defendersTo[dst].push(src);
-    }
-  }
-  return { attacksFrom, attackersTo, defendersTo };
-}
-
-function occupiedTargetsAttackedBySource(board: BoardState, src: number, color?: Color): number[] {
-  return directAttackTargets(board, src).filter((dst) => {
-    const piece = board.squares[dst];
-    return !!piece && (color === undefined || piece[0] === color);
-  });
-}
-
-function kingRing(board: BoardState, color: Color): Set<number> {
-  const k = kingSquareLocal(board, color);
-  if (k === null) return new Set();
-  return new Set(Array.from({ length: 64 }, (_, sq) => sq).filter((sq) => chebyshev(k, sq) <= 1));
-}
-
-function kingEscapeCandidates(board: BoardState, color: Color): Set<number> {
-  const k = kingSquareLocal(board, color);
-  const out = new Set<number>();
-  if (k === null) return out;
-  for (const [df, dr] of KING_DELTAS) {
-    const f = fileOf(k) + df;
-    const r = rankOf(k) + dr;
-    if (!onBoard(f, r)) continue;
-    const sq = sqIndex(f, r);
-    const piece = board.squares[sq];
-    if (!piece || piece[0] !== color) out.add(sq);
-  }
-  return out;
-}
-
-function sliderRolesForDirection(direction: readonly [number, number]): readonly PieceRole[] {
-  return direction[0] === 0 || direction[1] === 0 ? ['r', 'q'] : ['b', 'q'];
-}
-
-function pinToOwnKingKind(board: BoardState, color: Color, sq: number): 'rooklike' | 'bishoplike' | null {
-  const piece = board.squares[sq];
-  const king = kingSquareLocal(board, color);
-  if (!piece || piece[0] !== color || piece[1] === 'k' || king === null) return null;
-  const dir = lineDirection(king, sq);
-  if (!dir || !raySquaresFrom(king, dir).includes(sq)) return null;
-  const allowed = sliderRolesForDirection(dir);
-  let seenSq = false;
-  for (const cur of raySquaresFrom(king, dir)) {
-    if (cur === sq) {
-      seenSq = true;
-      continue;
-    }
-    const blocker = board.squares[cur];
-    if (!blocker) continue;
-    if (seenSq && blocker[0] !== color && allowed.includes(roleOf(blocker))) return allowed[0] === 'r' ? 'rooklike' : 'bishoplike';
-    return null;
-  }
-  return null;
-}
-
-function relativelyPinnedToOwnMajor(board: BoardState, color: Color, sq: number): boolean {
-  const piece = board.squares[sq];
-  if (!piece || piece[0] !== color || piece[1] === 'k') return false;
-  for (const dir of [...BISHOP_DELTAS, ...ROOK_DELTAS]) {
-    const pairs = [
-      [dir, [-dir[0], -dir[1]] as const],
-      [[-dir[0], -dir[1]] as const, dir],
-    ] as const;
-    for (const [ownDir, enemyDir] of pairs) {
-      let ownMajor = false;
-      for (const cur of raySquaresFrom(sq, ownDir)) {
-        const blocker = board.squares[cur];
-        if (!blocker) continue;
-        ownMajor = blocker[0] === color && (blocker[1] === 'q' || blocker[1] === 'r');
-        break;
-      }
-      if (!ownMajor) continue;
-      const allowed = sliderRolesForDirection(enemyDir);
-      for (const cur of raySquaresFrom(sq, enemyDir)) {
-        const blocker = board.squares[cur];
-        if (!blocker) continue;
-        if (blocker[0] !== color && allowed.includes(roleOf(blocker))) return true;
-        break;
-      }
-    }
-  }
-  return false;
-}
-
-function sourcePinsEnemyToRole(board: BoardState, src: number, targetRoles: Set<PieceRole>): boolean {
-  const source = board.squares[src];
-  if (!source || !['b', 'r', 'q'].includes(source[1])) return false;
-  const color = source[0] as Color;
-  const role = roleOf(source);
-  const dirs: readonly (readonly [number, number])[] = role === 'b' ? BISHOP_DELTAS : role === 'r' ? ROOK_DELTAS : [...BISHOP_DELTAS, ...ROOK_DELTAS];
-  for (const dir of dirs) {
-    let firstEnemy = false;
-    for (const cur of raySquaresFrom(src, dir)) {
-      const piece = board.squares[cur];
-      if (!piece) continue;
-      if (!firstEnemy) {
-        if (piece[0] !== color && piece[1] !== 'k') {
-          firstEnemy = true;
-          continue;
-        }
-        break;
-      }
-      if (piece[0] !== color && targetRoles.has(roleOf(piece))) return true;
-      break;
-    }
-  }
-  return false;
-}
-
-function sourceHasXrayOrSkewerOnEnemyMajorOrKing(board: BoardState, src: number): boolean {
-  const source = board.squares[src];
-  if (!source || !['b', 'r', 'q'].includes(source[1])) return false;
-  const color = source[0] as Color;
-  const role = roleOf(source);
-  const dirs: readonly (readonly [number, number])[] = role === 'b' ? BISHOP_DELTAS : role === 'r' ? ROOK_DELTAS : [...BISHOP_DELTAS, ...ROOK_DELTAS];
-  for (const dir of dirs) {
-    let sawBlocker = false;
-    for (const cur of raySquaresFrom(src, dir)) {
-      const piece = board.squares[cur];
-      if (!piece) continue;
-      if (!sawBlocker) {
-        sawBlocker = true;
-        continue;
-      }
-      if (piece[0] !== color && (piece[1] === 'q' || piece[1] === 'k')) return true;
-      break;
-    }
-  }
-  return false;
-}
-
-function sourceBlocksFriendlySliderAttack(
-  board: BoardState,
-  src: number,
-  dirs: readonly (readonly [number, number])[],
-  friendlyRoles: Set<PieceRole>,
-): boolean {
-  const piece = board.squares[src];
-  if (!piece) return false;
-  const color = piece[0];
-  for (const dir of dirs) {
-    const pairs = [
-      [dir, [-dir[0], -dir[1]] as const],
-      [[-dir[0], -dir[1]] as const, dir],
-    ] as const;
-    for (const [friendlyDir, enemyDir] of pairs) {
-      let friendly = false;
-      for (const cur of raySquaresFrom(src, friendlyDir)) {
-        const blocker = board.squares[cur];
-        if (!blocker) continue;
-        friendly = blocker[0] === color && friendlyRoles.has(roleOf(blocker));
-        break;
-      }
-      if (!friendly) continue;
-      for (const cur of raySquaresFrom(src, enemyDir)) {
-        const blocker = board.squares[cur];
-        if (!blocker) continue;
-        if (blocker[0] !== color && (blocker[1] === 'q' || blocker[1] === 'k')) return true;
-        break;
-      }
-    }
-  }
-  return false;
-}
-
-function movedBoard(board: BoardState, src: number, dst: number): BoardState {
-  const squares = [...board.squares];
-  squares[dst] = squares[src];
-  squares[src] = null;
-  return { ...board, squares };
-}
-
-function isLegalUnderAbsolutePinLowerBound(board: BoardState, src: number, dst: number, color: Color): boolean {
-  const kind = pinToOwnKingKind(board, color, src);
-  if (kind === null) return true;
-  const king = kingSquareLocal(board, color);
-  if (king === null) return true;
-  const dir = lineDirection(king, src);
-  return !!dir && raySquaresFrom(king, dir).includes(dst);
-}
-
-function safeMobilityClip3(board: BoardState, sq: number): number {
-  const piece = board.squares[sq];
-  if (!piece || !['n', 'b', 'r', 'q'].includes(piece[1])) return 0;
-  const color = piece[0] as Color;
-  const enemy = opposite(color);
-  let count = 0;
-  for (const dst of directAttackTargets(board, sq)) {
-    const target = board.squares[dst];
-    if (target && target[0] === color) continue;
-    if (!isLegalUnderAbsolutePinLowerBound(board, sq, dst, color)) continue;
-    const nb = movedBoard(board, sq, dst);
-    const ownKing = kingSquareLocal(nb, color);
-    if (ownKing !== null && isSquareAttacked(nb, ownKing, enemy)) continue;
-    if (isSquareAttacked(nb, dst, enemy)) continue;
-    count += 1;
-    if (count >= 3) return 3;
-  }
-  return count;
-}
-
-function soleDefendedAttackedTargetsForSource(board: BoardState, src: number, exclude?: number): number[] {
-  const source = board.squares[src];
-  if (!source) return [];
-  const color = source[0] as Color;
-  const enemy = opposite(color);
-  const acc = threatgraphAttackAccumulator(board);
-  const colorI = colorIndex(color);
-  const enemyI = colorIndex(enemy);
-  const out: number[] = [];
-  for (const dst of directAttackTargets(board, src)) {
-    if (exclude !== undefined && dst === exclude) continue;
-    const target = board.squares[dst];
-    if (!target || target[0] !== color || target[1] === 'k') continue;
-    if (ROLE_VALUE_BUCKET[roleOf(target)] < 3) continue;
-    if (acc.total[enemyI * 64 + dst] > 0 && acc.total[colorI * 64 + dst] === 1) out.push(dst);
-  }
-  return out;
-}
-
-function defenderIsAttackedOrOverloaded(board: BoardState, defenderSq: number, defendedVictimSq: number): boolean {
-  const defender = board.squares[defenderSq];
-  if (!defender) return false;
-  const enemy = opposite(defender[0] as Color);
-  return isSquareAttacked(board, defenderSq, enemy) || soleDefendedAttackedTargetsForSource(board, defenderSq, defendedVictimSq).length > 0;
-}
-
-const clip3 = (n: number) => Math.min(3, Math.max(0, Math.trunc(n)));
-
-export function threatgraphSquareSummaryV1SwapMobilityOutgoing(board: BoardState, rankflipColorSwap = false): Float32Array {
-  const source = threatgraphSquareSummaryV2(board, rankflipColorSwap);
-  const fdim = THREATGRAPH_SQUARE_SUMMARY_V1_SWAP_MOBILITY_OUTGOING_FEATURES;
-  const out = new Float32Array(64 * fdim);
-  for (let sq = 0; sq < 64; sq++) {
-    const srcBase = sq * THREATGRAPH_SQUARE_SUMMARY_V2_FEATURES;
-    const dstBase = sq * fdim;
-    for (let i = 0; i < fdim; i++) out[dstBase + i] = source[srcBase + THREATGRAPH_SQUARE_SUMMARY_V1_SWAP_MOBILITY_OUTGOING_V2_INDICES[i]];
-  }
-  return out;
-}
-
-export function threatgraphSquareSummaryV2(board: BoardState, rankflipColorSwap = false): Float32Array {
-  const fdim = THREATGRAPH_SQUARE_SUMMARY_V2_FEATURES;
-  const prefix = threatgraphSquareSummaryV1(board, rankflipColorSwap);
-  const acc = threatgraphAttackAccumulator(board);
-  const { attacksFrom, attackersTo, defendersTo } = attackLinks(board);
-  const stm = board.turn;
-  const opp = opposite(stm);
-  const stmI = colorIndex(stm);
-  const oppI = colorIndex(opp);
-  const ownEscape = kingEscapeCandidates(board, stm);
-  const enemyEscape = kingEscapeCandidates(board, opp);
-  const out = new Float32Array(64 * fdim);
-  for (let outSq = 0; outSq < 64; outSq++) {
-    const sq = rankflipColorSwap ? rankFlipSquare(outSq) : outSq;
-    const base = outSq * fdim;
-    const oldBase = outSq * THREATGRAPH_SQUARE_SUMMARY_V1_FEATURES;
-    out.set(prefix.subarray(oldBase, oldBase + THREATGRAPH_SQUARE_SUMMARY_V1_FEATURES), base);
-    const piece = board.squares[sq];
-    if (piece) {
-      const color = piece[0] as Color;
-      const enemy = opposite(color);
-      const enemyI = colorIndex(enemy);
-      const enemyRing = kingRing(board, enemy);
-      const enemyEsc = kingEscapeCandidates(board, enemy);
-      const ownEsc = kingEscapeCandidates(board, color);
-      const enemyTargets = occupiedTargetsAttackedBySource(board, sq, enemy);
-      const enemyMinorPlus = enemyTargets.filter((t) => ROLE_VALUE_BUCKET[roleOf(board.squares[t]!)] >= 3);
-      const enemyRookPlus = enemyTargets.filter((t) => ['r', 'q', 'k'].includes(board.squares[t]![1]));
-      if (enemyMinorPlus.length >= 2) out[base + 28] = 1;
-      if (enemyRookPlus.length >= 2) out[base + 29] = 1;
-      if (enemyTargets.some((t) => ['q', 'r'].includes(board.squares[t]![1]) && acc.total[enemyI * 64 + t] === 0)) out[base + 30] = 1;
-      if (attacksFrom[sq].some((t) => enemyRing.has(t)) && enemyMinorPlus.length > 0) out[base + 31] = 1;
-      const sole = soleDefendedAttackedTargetsForSource(board, sq);
-      if (sole.length >= 2) out[base + 32] = 1;
-      if (sole.some((t) => ['q', 'r'].includes(board.squares[t]![1]))) out[base + 33] = 1;
-      if (sourceBlocksFriendlySliderAttack(board, sq, ROOK_DELTAS, new Set<PieceRole>(['r', 'q']))) out[base + 34] = 1;
-      if (sourceBlocksFriendlySliderAttack(board, sq, BISHOP_DELTAS, new Set<PieceRole>(['b', 'q']))) out[base + 35] = 1;
-
-      const ownTargetsByEnemySource: number[][] = [];
-      for (const src of attackersTo[sq]) {
-        const sp = board.squares[src];
-        if (!sp || sp[0] !== enemy) continue;
-        const targets = occupiedTargetsAttackedBySource(board, src, color).filter((t) => ROLE_VALUE_BUCKET[roleOf(board.squares[t]!)] >= 3);
-        if (targets.includes(sq) && targets.length >= 2) ownTargetsByEnemySource.push(targets);
-      }
-      if (ownTargetsByEnemySource.length > 0) out[base + 36] = 1;
-      if (ownTargetsByEnemySource.some((targets) => targets.some((t) => ['r', 'q', 'k'].includes(board.squares[t]![1])))) out[base + 37] = 1;
-      out[base + 38] = safeMobilityClip3(board, sq);
-      const defenders = defendersTo[sq].filter((src) => board.squares[src]?.[0] === color);
-      if (defenders.length && defenders.every((d) => defenderIsAttackedOrOverloaded(board, d, sq))) out[base + 39] = 1;
-
-      const attackCounts = { p: 0, minor: 0, r: 0, q: 0, kingRing: 0, escape: 0 };
-      const defendCounts = { p: 0, minor: 0, r: 0, q: 0, kingRing: 0, escape: 0 };
-      for (const dst of attacksFrom[sq]) {
-        const target = board.squares[dst];
-        if (target && target[0] === enemy) {
-          if (target[1] === 'p') attackCounts.p += 1;
-          else if (target[1] === 'n' || target[1] === 'b') attackCounts.minor += 1;
-          else if (target[1] === 'r') attackCounts.r += 1;
-          else if (target[1] === 'q') attackCounts.q += 1;
-        }
-        if (enemyRing.has(dst)) attackCounts.kingRing += 1;
-        if (enemyEsc.has(dst)) attackCounts.escape += 1;
-        if (target && target[0] === color) {
-          if (target[1] === 'p') defendCounts.p += 1;
-          else if (target[1] === 'n' || target[1] === 'b') defendCounts.minor += 1;
-          else if (target[1] === 'r') defendCounts.r += 1;
-          else if (target[1] === 'q') defendCounts.q += 1;
-        }
-        if (ownEsc.has(dst)) defendCounts.escape += 1;
-        const ownKingSq = kingSquareLocal(board, color);
-        if (ownKingSq !== null && chebyshev(ownKingSq, dst) <= 1) defendCounts.kingRing += 1;
-      }
-      out[base + 40] = clip3(attackCounts.p);
-      out[base + 41] = clip3(attackCounts.minor);
-      out[base + 42] = clip3(attackCounts.r);
-      out[base + 43] = clip3(attackCounts.q);
-      out[base + 44] = clip3(attackCounts.kingRing);
-      out[base + 45] = clip3(attackCounts.escape);
-      out[base + 46] = clip3(defendCounts.p);
-      out[base + 47] = clip3(defendCounts.minor);
-      out[base + 48] = clip3(defendCounts.r);
-      out[base + 49] = clip3(defendCounts.q);
-      out[base + 50] = clip3(defendCounts.kingRing);
-      out[base + 51] = clip3(defendCounts.escape);
-
-      const pinKind = pinToOwnKingKind(board, color, sq);
-      out[base + 52] = pinKind === 'rooklike' ? 1 : 0;
-      out[base + 53] = pinKind === 'bishoplike' ? 1 : 0;
-      out[base + 54] = relativelyPinnedToOwnMajor(board, color, sq) ? 1 : 0;
-      out[base + 55] = sourcePinsEnemyToRole(board, sq, new Set<PieceRole>(['k'])) ? 1 : 0;
-      out[base + 56] = sourcePinsEnemyToRole(board, sq, new Set<PieceRole>(['q', 'r'])) ? 1 : 0;
-      out[base + 57] = sourceHasXrayOrSkewerOnEnemyMajorOrKing(board, sq) ? 1 : 0;
-    }
-    out[base + 58] = ownEscape.has(sq) ? 1 : 0;
-    out[base + 59] = ownEscape.has(sq) && acc.total[oppI * 64 + sq] > 0 ? 1 : 0;
-    out[base + 60] = ownEscape.has(sq) && acc.total[stmI * 64 + sq] - acc.byRole[(stmI * 64 + sq) * 6 + ROLE_INDEX.k] > 0 ? 1 : 0;
-    out[base + 61] = enemyEscape.has(sq) ? 1 : 0;
-    out[base + 62] = enemyEscape.has(sq) && acc.total[stmI * 64 + sq] > 0 ? 1 : 0;
-    out[base + 63] = enemyEscape.has(sq) && acc.total[oppI * 64 + sq] - acc.byRole[(oppI * 64 + sq) * 6 + ROLE_INDEX.k] > 0 ? 1 : 0;
-  }
-  return out;
-}
-
 export function isCompactMeta(meta: SquareFormerMeta): boolean {
   return meta.input_mode === 'embedding' || meta.input_format === 'compact_uint8_embeddings' || meta.input_format === 'compact_uint8_tokens';
 }
@@ -1010,20 +524,12 @@ export class SquareFormerEvaluator implements Evaluator {
     };
     const attackFeatures = Number(this.meta.attack_summary_feature_count ?? 0);
     if (attackFeatures > 0) {
-      const encodeAttack =
-        this.meta.attack_summary_schema === 'threatgraph_square_summary_v1' && attackFeatures === THREATGRAPH_SQUARE_SUMMARY_V1_FEATURES
-          ? threatgraphSquareSummaryV1
-          : this.meta.attack_summary_schema === THREATGRAPH_SQUARE_SUMMARY_V1_SWAP_MOBILITY_OUTGOING_SCHEMA &&
-              attackFeatures === THREATGRAPH_SQUARE_SUMMARY_V1_SWAP_MOBILITY_OUTGOING_FEATURES
-            ? threatgraphSquareSummaryV1SwapMobilityOutgoing
-            : this.meta.attack_summary_schema === 'threatgraph_square_summary_v2' && attackFeatures === THREATGRAPH_SQUARE_SUMMARY_V2_FEATURES
-              ? threatgraphSquareSummaryV2
-              : null;
-      if (!encodeAttack)
+      if (this.meta.attack_summary_schema !== 'threatgraph_square_summary_v1' || attackFeatures !== THREATGRAPH_SQUARE_SUMMARY_V1_FEATURES) {
         throw new Error(`Unsupported SquareFormer attack_summary schema/features: schema=${this.meta.attack_summary_schema} features=${attackFeatures}`);
+      }
       const attack = new Float32Array(boards.length * 64 * attackFeatures);
       for (let i = 0; i < boards.length; i++) {
-        const row = encodeAttack(evalBoards[i]);
+        const row = threatgraphSquareSummaryV1(evalBoards[i]);
         const mask = normalized[i].attackSummaryChannelMask;
         if (mask) {
           if (mask.length !== attackFeatures)
@@ -1039,9 +545,6 @@ export class SquareFormerEvaluator implements Evaluator {
     }
     const tAttack = ort.tinyLeelaNowMs();
     const avWidth = Math.max(1, Number(this.meta.onnx_fixed_legal_moves ?? this.meta.max_legal_moves ?? 0));
-    const legalInfo = this.meta.av_head_exported && avWidth > 0 ? squareformerLegalCandidateInputs(evalBoards, avWidth, evalContexts, indexDtype) : null;
-    if (legalInfo) feeds.legal_action_ids = new ort.Tensor(compactTensorType(indexDtype), legalInfo.classes, [boards.length, avWidth]);
-    const tLegal = ort.tinyLeelaNowMs();
     const fetches = selectedSquareformerOutputs(this.session);
     const tRun0 = ort.tinyLeelaNowMs();
     const outputs = await this.runExclusive(async () => {
@@ -1093,12 +596,10 @@ export class SquareFormerEvaluator implements Evaluator {
       compact,
       indexDtype,
       attackFeatures,
-      legalWidth: legalInfo ? avWidth : 0,
       outputs: Object.keys(outputs).join(','),
       normalizeMs: tNormalized - t0,
       encodeMs: tEncoded - tNormalized,
       attackMs: tAttack - tEncoded,
-      legalMs: tLegal - tAttack,
       ortRunMs: tRun1 - tRun0,
       postprocessMs: tDone - tRun1,
       totalMs: tDone - t0,

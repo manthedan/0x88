@@ -5,7 +5,7 @@ import test from 'node:test';
 import { parseFen } from '../src/chess/board.ts';
 import { createCentipawnEvaluatorCache } from '../src/lc0/centipawnEvaluatorCache.ts';
 import { createPlayEngines } from '../src/lc0/play/playEngines.ts';
-import { BT4_SOAP_REM_C19000_FINAL_MODEL_ID, centipawnModelIdForUrls, S4FIX_V_EMA_MODEL_ID, squareformerModelSettings } from '../src/nn/runtimeRegistry.ts';
+import { centipawnModelIdForUrls, S4FIX_V_EMA_MODEL_ID, squareformerModelSettings } from '../src/nn/runtimeRegistry.ts';
 import { centipawnSearchOptions } from '../src/search/centipawn.ts';
 import { montyLitePuctPolicy } from '../src/search/puct.ts';
 import { testAnalysisEngines } from './lib/analysis_engines.mjs';
@@ -75,10 +75,6 @@ const analysisCentipawnModel = (legacyOverride, modelUrl, metaUrl) =>
 test('research URL overrides do not inherit the shipped model settings', () => {
   for (const model of [analysisCentipawnModel, arenaCentipawnModel()]) {
     const shipped = model(false, '/models/s4fix_v_ema.onnx', '/models/s4fix_v_ema.meta.json');
-    assert.equal(
-      model(false, '/models/bt4_soap_rem_c19000_final.onnx', '/models/bt4_soap_rem_c19000_final.meta.json').modelId,
-      BT4_SOAP_REM_C19000_FINAL_MODEL_ID,
-    );
     assert.equal(shipped.modelId, S4FIX_V_EMA_MODEL_ID);
     const custom = model(false, '/models/other.onnx', '/models/other.meta.json');
     assert.deepEqual(squareformerModelSettings(custom.modelId), { policyTemperature: 1, nativeHistory: false });

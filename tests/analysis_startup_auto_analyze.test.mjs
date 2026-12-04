@@ -7,7 +7,7 @@ import { untilAborted } from '../src/lc0/modelCache.ts';
 // The end of Analysis init(), after the startup asset checks have been awaited.
 const text = readFileSync(new URL('../src/lc0/analysisBrowser.ts', import.meta.url), 'utf8');
 const initStart = text.indexOf('async function init(mountSignal: AbortSignal)');
-const anchor = '  if (!isV0DeployProfile()) void refreshCentipawnHybridManifestStatus();\n';
+const anchor = '  void refreshPgnDatabaseCollections(activePgnCollectionId, mountSignal);\n';
 const tailStart = text.indexOf(anchor, initStart) + anchor.length;
 const tail = text.slice(tailStart, text.indexOf('\n}\n', tailStart));
 

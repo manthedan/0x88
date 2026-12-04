@@ -142,16 +142,3 @@ test('Reckless one-shot newGame does not spawn a WASI process', async (t) => {
   assert.equal(MockWorker.instances.length, 0, 'every one-shot search already starts from a fresh process');
   assert.deepEqual(engine.lastInfo(), []);
 });
-
-test('Reckless keeps the browser-API load status across an aborted search', async (t) => {
-  const engine = setup(t, false, { backend: 'browser-api' });
-  const controller = new AbortController();
-  const search = engine.bestMove(FEN, controller.signal);
-  await flush();
-  MockWorker.instances[0].emit({ type: 'status', phase: 'ready', url: '/reckless/test.wasm', loadedBytes: 10, totalBytes: 10, elapsedMs: 5 });
-  assert.equal(engine.runtimeStatus().browserApiLoad?.phase, 'ready');
-  controller.abort();
-  await assert.rejects(search, { name: 'AbortError' });
-  assert.equal(MockWorker.instances[0].terminated, true);
-  assert.equal(engine.runtimeStatus().browserApiLoad?.phase, 'ready', 'disposing the browser-API worker keeps its last load status');
-});
