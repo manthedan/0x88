@@ -5,8 +5,6 @@ import { BIG_NETS, bigNetLoadWarning } from '../src/lc0/bt4Engine.ts';
 import { requestLargeNetConsent, requestLargeNetDownloadConsent, requestLargeNetRedownloadConsent } from '../src/lc0/largeNetConsent.ts';
 import { inspectLargeNetDownload } from '../src/lc0/largeNetDownload.ts';
 import { lc0SplitKUrl } from '../src/lc0/lc0SmallModelSelection.ts';
-import { createSoakBigNetBinding } from '../src/lc0/mobileSoakBigNet.ts';
-import { requestSoakLargeNetConsent } from '../src/lc0/mobileSoakBrowser.ts';
 import { phoneLargeNetPreference } from '../src/lc0/phoneLargeNetPolicy.ts';
 import { createOrtSession, InferenceSession, resolveOrtSessionPlacement } from '../src/nn/ortRuntime.ts';
 
@@ -345,45 +343,6 @@ for (const key of Object.keys(BIG_NETS)) {
   });
 }
 
-test('lab download warnings inspect effective Queen Odds overrides and do not bypass acquisition consent', async (t) => {
-  const f = browser(t);
-  const models = Object.values(BIG_NETS).flatMap((config) =>
-    [config.modelUrl, lc0SplitKUrl(config.modelUrl)].filter(Boolean).map((url) => ({
-      file: url.split('/').at(-1),
-      url,
-      bytes: config.approxMb * 1_000_000,
-      sha256: 'a'.repeat(64),
-    })),
-  );
-  t.mock.method(globalThis, 'fetch', async (url) => {
-    assert.match(String(url), /manifest.json$/);
-    return Response.json({ models });
-  });
-  const binding = createSoakBigNetBinding('bt4');
-  assert.throws(() => binding.acquire(), /BT4 and t3 are off/);
-  for (const [override, title, copy] of [
-    [undefined, 'Download Queen Odds?', '96 MB'],
-    [BIG_NETS.lqo.modelUrl, 'Download Queen Odds?', '96 MB'],
-    [BIG_NETS.bt4.modelUrl, 'Use BT4 on this phone?', '178 MB'],
-    [lc0SplitKUrl(BIG_NETS.t3.modelUrl), 'Use t3 on this phone?', '163 MB'],
-    ['/models/lc0/unlisted.onnx', 'Use BT4 on this phone?', 'size is unavailable'],
-  ]) {
-    const pending = requestSoakLargeNetConsent(['lqo'], f.abort.signal, override ? { lqo: override } : undefined);
-    const dialog = await f.dialog();
-    assert.equal(dialog.children[0].textContent, title);
-    assert.ok(dialog.children[1].textContent.includes(copy));
-    choose(dialog, false);
-    assert.equal(await pending, false);
-    assert.equal(phoneLargeNetPreference.enabled(), false);
-  }
-  const pending = requestSoakLargeNetConsent(['bt4'], f.abort.signal);
-  choose(await f.dialog(), true);
-  assert.equal(await pending, true);
-  const searcher = binding.acquire();
-  assert.equal(binding.retire(searcher), true);
-  await searcher.dispose();
-});
-
 test('t3 consent estimates the fresh Apple WebGPU worker downloads after Play locks the document to WASM', async (t) => {
   const f = browser(t);
   const navigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
@@ -419,6 +378,4 @@ test('the short preference hint is limited to engine pickers that offer gated ne
   assert.match(component, /BT4 and t3 are off on phones \(crash risk\)\./);
   assert.match(component, /BT4 and t3 on for this phone ·/);
   assert.match(component, />Turn off<\/button>/);
-  const lab = readFileSync(new URL('../src/routes/lab/mobile-soak/+page.svelte', import.meta.url), 'utf8');
-  assert.match(lab, /PhoneLargeNetPreference showHint=\{false\}/);
 });

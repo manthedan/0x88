@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import ts from 'typescript';
 import { START_FEN } from '../src/chess/board.ts';
 import { BT4_NET, Bt4WorkerSearcher } from '../src/lc0/bt4Engine.ts';
 import { createCriticalEngines } from '../src/lc0/criticalMomentsEngines.ts';
@@ -13,63 +12,6 @@ import { env } from '../src/nn/ortRuntime.ts';
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
-
-// Test actual handler bodies, without mounting whole pages or importing GPU/lab assets.
-function messageHandler(path, functionName, bindings) {
-  const source = ts.createSourceFile(path, read(path), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  let owner;
-  const find = (node) => {
-    if (ts.isFunctionDeclaration(node) && node.name?.text === functionName) owner = node;
-    ts.forEachChild(node, find);
-  };
-  find(source);
-  assert.ok(owner, `missing function ${functionName}`);
-  let callback;
-  const visit = (node) => {
-    if (
-      ts.isCallExpression(node) &&
-      ts.isPropertyAccessExpression(node.expression) &&
-      node.expression.name.text === 'addEventListener' &&
-      node.arguments[0]?.text === 'message'
-    )
-      callback ??= node.arguments[1];
-    ts.forEachChild(node, visit);
-  };
-  visit(owner);
-  assert.ok(callback, `missing message handler in ${functionName}`);
-  const code = ts.transpile(`return (${callback.getText(source)});`, { target: ts.ScriptTarget.ESNext });
-  return new Function(...Object.keys(bindings), code)(...Object.values(bindings));
-}
-
-for (const [path, name, mapName, extras] of [
-  ['../src/lc0/policyOnlyBrowser.ts', 'ensureSearchWorkerInstance', 'workerPending', {}],
-  ['../src/lc0/policyOnlyBrowser.ts', 'postLabWorkerRequest', 'labWorkerPending', {}],
-  ['../src/lc0/batchingStrengthBrowser.ts', 'createWorker', 'pending', {}],
-]) {
-  test(`${name} ignores unsolicited device loss, even with a forged active request ID`, () => {
-    const pending = new Map();
-    let resolved;
-    pending.set(7, {
-      resolve: (value) => {
-        resolved = value;
-      },
-      reject: assert.fail,
-      progress: assert.fail,
-    });
-    const handle = messageHandler(path, name, { ...extras, [mapName]: pending });
-    for (const notification of [
-      { type: 'deviceLost', loss: {} },
-      { type: 'deviceLost', id: 7, loss: {} },
-    ]) {
-      handle({ data: notification });
-      assert.equal(resolved, undefined);
-      assert.equal(pending.size, 1);
-    }
-    handle({ data: { type: 'ready', id: 7, backend: 'expected', modelCache: 'test' } });
-    assert.equal(resolved.backend, 'expected');
-    assert.equal(pending.size, 0);
-  });
-}
 
 class FakeWorker extends EventTarget {
   posted = [];

@@ -415,9 +415,7 @@ test('location.reload is restricted to known entry points, including explicit ch
     'src/lc0/analysisBrowser.ts': 1,
     'src/lc0/arenaBrowser.ts': 1,
     'src/lc0/play/playOverrides.ts': 1,
-    'src/lc0/policyOnlyBrowser.ts': 1,
     'src/routes/app/analysis/+page.svelte': 1,
-    'src/routes/single-engine/+page.svelte': 1,
   };
   const actual = {};
   for (const file of sourceFiles('src')) {

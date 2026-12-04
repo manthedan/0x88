@@ -35,11 +35,9 @@ const CONFIGS = {
     patch: 'patches/berserk-emscripten.patch',
     buildScript: 'scripts/build_berserk_emscripten.mjs',
     smokeScript: 'scripts/berserk_emscripten_smoke.mjs',
-    smokeHtml: 'lab/berserk-smoke.html',
     adapterFiles: [
       'src/lc0/berserkEngine.ts',
       'src/lc0/emscriptenUciEngine.ts',
-      'src/lc0/berserkSmoke.ts',
       'src/lc0/berserkVariants.ts',
       'src/lc0/emscriptenLocateFile.ts',
       'src/lc0/browserUciEngine.ts',
@@ -74,11 +72,9 @@ const CONFIGS = {
     patch: 'patches/plentychess-emscripten.patch',
     buildScript: 'scripts/build_plentychess_emscripten.mjs',
     smokeScript: 'scripts/plentychess_emscripten_smoke.mjs',
-    smokeHtml: 'lab/plentychess-smoke.html',
     adapterFiles: [
       'src/lc0/plentychessEngine.ts',
       'src/lc0/emscriptenUciEngine.ts',
-      'src/lc0/plentychessSmoke.ts',
       'src/lc0/plentychessVariants.ts',
       'src/lc0/emscriptenLocateFile.ts',
       'src/lc0/browserUciEngine.ts',
@@ -196,7 +192,6 @@ const CONFIGS = {
     smokeScript: 'scripts/uci_stockfish_js_wrapper.mjs',
     adapterFiles: [
       'src/lc0/stockfishEngine.ts',
-      'src/lc0/stockfishPthreadBootstrap.js',
       'src/lc0/wasmFeatures.ts',
       'src/lc0/assetUrls.ts',
       'src/lc0/browserUciEngine.ts',

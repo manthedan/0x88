@@ -26,15 +26,10 @@ test('product builds prerender only product entries and never crawl into lab rou
   }
 });
 
-test('every page route is either a product entry or a lab route', () => {
+test('every page route is a product entry', () => {
   const routes = pageRouteIds();
   const product = PRODUCT_ROUTES.map(asRouteId);
-  assert.deepEqual(
-    routes.filter((id) => !LAB_ROUTE_ID.test(id)),
-    [...product].sort(),
-    'classify the new route in kit.config.js',
-  );
-  for (const id of ['/lab/mobile-soak', '/single-engine']) assert.ok(routes.includes(id), `${id} disappeared; update this test`);
+  assert.deepEqual(routes, [...product].sort(), 'classify the new route in kit.config.js');
 });
 
 test('a product build fails when a non-lab route goes unprerendered', () => {

@@ -78,23 +78,6 @@ test('automatic draw rules cover fifty-move, repetition, and insufficient materi
   assert.equal(result.insufficient, 'insufficientMaterial');
 });
 
-test('KQK oracle avoids immediately hanging the queen in fallback positions', () => {
-  const result = runSnippet(`
-    import { parseFen } from './src/chess/board.ts';
-    import { legalMoves, makeMove } from './src/chess/movegen.ts';
-    import { moveToUci } from './src/chess/moveCodec.ts';
-    import { chooseKingQueenVsKingMove } from './src/search/endgameOracle.ts';
-    const board = parseFen('8/8/8/8/1K6/8/2qk4/8 b - - 1 76');
-    const picked = chooseKingQueenVsKingMove(board);
-    const child = makeMove(board, picked.move);
-    const queenSquare = child.squares.findIndex((piece) => piece === 'bq');
-    const canCaptureQueen = legalMoves(child).some((move) => move.to === queenSquare);
-    console.log(JSON.stringify({ picked: moveToUci(picked.move), canCaptureQueen }));
-  `);
-  assert.notEqual(result.picked, 'c2a4');
-  assert.equal(result.canCaptureQueen, false);
-});
-
 test('makeMove updates en passant, en passant capture, and castling rook movement', () => {
   const result = runSnippet(`
     import { parseFen, boardToFen } from './src/chess/board.ts';

@@ -3,7 +3,6 @@ import test from 'node:test';
 import { Bt4WorkerSearcher } from '../src/lc0/bt4Engine.ts';
 import { disposeOrtWorker } from '../src/lc0/disposeOrtWorker.ts';
 import { Maia3BrowserEvaluator } from '../src/lc0/maia3.ts';
-import { makeSoakSmall } from '../src/lc0/mobileSoakSmall.ts';
 import { env } from '../src/nn/ortRuntime.ts';
 import { releaseOrtWorkerResources } from '../src/nn/ortWorkerDispose.ts';
 
@@ -136,28 +135,6 @@ test('big-net dispose detaches immediately and a late old ack cannot invalidate 
   const end = engine.dispose();
   workers[1].reply({ type: 'disposed', id: -1 });
   await end;
-});
-
-test('Small uses Analysis device-selected worker IO; abort rejects immediately while release waits for ack', async (t) => {
-  const workers = installWorker(t);
-  const signal = new AbortController();
-  const engine = makeSoakSmall(signal.signal);
-  await engine.load();
-  const worker = workers[0];
-  const init = worker.messages[0];
-  assert.equal(init.deviceModelSelection, true);
-  assert.equal(init.evalCacheEntries, 2048);
-  assert.equal(init.ortIoMode, undefined, 'same default as product Analysis');
-  assert.equal(engine.runtime().previousSoakIoMode, 'cpu');
-  assert.equal(engine.runtime().ioMode, 'gpu-capture');
-  const searching = engine.search('unused');
-  signal.abort();
-  await assert.rejects(searching, { name: 'AbortError' });
-  assert.equal(worker.terminations, 0);
-  const closed = engine.dispose();
-  worker.reply({ type: 'disposed', id: -1 });
-  await closed;
-  assert.equal(worker.terminations, 1);
 });
 
 test('normal Maia disposal preserves admitted inference results while rejecting new work', async () => {

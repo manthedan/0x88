@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as v from 'valibot';
 import { ChessComArchivesResponseSchema, ChessComGamesResponseSchema } from '../src/lc0/gameImportSchema.ts';
-import { FenInputFixtureListSchema, HistoryInputFixtureListSchema } from '../src/lc0/inputFixtureSchema.ts';
 import { Lc0ArtifactChannelManifestSchema, Lc0ArtifactReleaseManifestSchema, Lc0ModelManifestSchema } from '../src/lc0/modelManifestSchema.ts';
 import { WholeOnnxRuntimeManifestSchema } from '../src/lc0/wholeOnnxRuntimeManifestSchema.ts';
 import { SquareFormerMetaSchema } from '../src/nn/squareFormerMetaSchema.ts';
@@ -315,42 +314,4 @@ test('squareformer meta rejects missing required fields and wrong primitive type
   const badOutputs = squareFormerMetaPayload();
   badOutputs.outputs = 'policy';
   assertValiError(() => v.parse(SquareFormerMetaSchema, badOutputs), /outputs/);
-});
-
-// --- policyOnlyBrowser representative input fixtures (fixtures/lc0/*.json) ---
-
-test('fen input fixtures parse realistic entries with extra fields', () => {
-  const payload = [
-    {
-      id: 'startpos',
-      description: 'Standard start position for first root-prior smoke checks.',
-      fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
-      expectedLegalMoves: ['d2d4', 'g1f3', 'e2e4'],
-    },
-  ];
-  assert.deepEqual(v.parse(FenInputFixtureListSchema, payload), payload);
-});
-
-test('fen input fixtures reject entries missing fen or with wrong types', () => {
-  assertValiError(() => v.parse(FenInputFixtureListSchema, [{ id: 'x' }]), /fen/);
-  assertValiError(() => v.parse(FenInputFixtureListSchema, [{ id: 7, fen: 'x' }]), /id/);
-});
-
-test('history input fixtures parse realistic entries with extra fields', () => {
-  const payload = [
-    {
-      id: 'italian-four-ply-history',
-      description: 'Non-repeating opening history.',
-      startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
-      moves: ['e2e4', 'e7e5', 'g1f3', 'b8c6'],
-      finalFen: 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3',
-    },
-  ];
-  assert.deepEqual(v.parse(HistoryInputFixtureListSchema, payload), payload);
-});
-
-test('history input fixtures reject entries missing moves or with wrong types', () => {
-  assertValiError(() => v.parse(HistoryInputFixtureListSchema, [{ id: 'x' }]), /moves/);
-  assertValiError(() => v.parse(HistoryInputFixtureListSchema, [{ id: 'x', moves: ['e2e4', 42] }]), /moves/);
-  assertValiError(() => v.parse(HistoryInputFixtureListSchema, [{ id: 'x', moves: [], startFen: 9 }]), /startFen/);
 });
