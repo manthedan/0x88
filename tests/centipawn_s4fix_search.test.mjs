@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { parseFen } from '../src/chess/board.ts';
+import { legalMoves } from '../src/chess/movegen.ts';
 import { centipawnAssets } from '../src/lc0/centipawnAssets.ts';
 import { createCentipawnEvaluatorCache } from '../src/lc0/centipawnEvaluatorCache.ts';
 import { createPlayEngines } from '../src/lc0/play/playEngines.ts';
 import { S4FIX_V_EMA_MODEL_ID, squareformerModelSettings } from '../src/nn/runtimeRegistry.ts';
-import { centipawnSearchOptions } from '../src/search/centipawn.ts';
+import { centipawnSearchOptions, centipawnSearchOptionsForParams, centipawnSearchOptionsForPlay } from '../src/search/centipawn.ts';
 import { montyLitePuctPolicy } from '../src/search/puct.ts';
 import { testAnalysisEngines } from './lib/analysis_engines.mjs';
 
@@ -89,4 +90,24 @@ test('s4fix browser evaluation cache retains older repetition context', async ()
   assert.deepEqual(seen, [137, 16]);
   assert.equal(evaluator.metrics().hits, 0, 'histories with different repetition features cannot alias');
   cache.clear();
+});
+
+test('Play and Arena accept the Centipawn retune without changing the native preset', () => {
+  for (const query of ['', 'centipawnCpuct=1.5&centipawnGini=0.5', 'centipawnCpuct=NaN&centipawnGini=', 'centipawnCpuct=-1&centipawnGini=-1']) {
+    assert.deepEqual(centipawnSearchOptionsForParams(new URLSearchParams(query)), centipawnSearchOptions);
+  }
+  const params = new URLSearchParams('centipawnCpuct=1.0&centipawnGini=0');
+  const tuned = centipawnSearchOptionsForParams(params);
+  assert.equal(tuned.cpuct, 1);
+  assert.deepEqual(centipawnSearchOptionsForPlay(params, 100), { ...tuned, visits: 100, batchSize: 32, earlyStop: 'root-dominance', includePv: true });
+  const board = parseFen(fixture.positions[0].fen);
+  const edge = { move: legalMoves(board)[0], prior: 1, visits: 0, virtualVisits: 0 };
+  const node = { board, edges: [edge] };
+  const context = { ...tuned, cpuctVarianceWeight: 0 };
+  // Single-action policy has zero impurity. Native sharp exploration hits its 1.5 cap.
+  assert.equal(tuned.searchPolicy.scoreEdge(node, edge, context), 1);
+  assert.equal(montyLitePuctPolicy.scoreEdge(node, edge, context), 1.5);
+  assert.equal(centipawnSearchOptions.cpuct, 1.5);
+  assert.equal(centipawnSearchOptionsForParams(new URLSearchParams('centipawnGini=0')).cpuct, 1.5);
+  assert.equal(centipawnSearchOptionsForParams(new URLSearchParams('centipawnCpuct=1')).searchPolicy, montyLitePuctPolicy);
 });

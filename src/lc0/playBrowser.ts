@@ -17,7 +17,7 @@ import {
   clearRuntimeFallbackWarning,
   updateRuntimeFallbackWarning,
 } from '../nn/runtimeAudit.ts';
-import { centipawnSearchOptions } from '../search/centipawn.ts';
+import { centipawnSearchOptionsForPlay } from '../search/centipawn.ts';
 import { chooseMove } from '../search/puct.ts';
 import { abortSignalAny } from './abortSignalAny.ts';
 import { acknowledgeInputTransfer, takePlayHandoff, writeAnalysisHandoff } from './analysisHandoff.ts';
@@ -620,15 +620,9 @@ async function ctxRequestEngineMove(ctx: PlayContext, signal: AbortSignal): Prom
     const visits = ctxStrengthFor(option, level);
     try {
       const result = await chooseMove(ctx.board, evaluator, {
-        visits,
-        // Same visit-argmax move as the full budget once the leader cannot be caught.
-        // docs/play_early_stop_2026-10.md. Big-net Play searches stay fixed-visit.
-        earlyStop: 'root-dominance',
-        batchSize: Math.max(1, Math.min(32, visits)),
+        ...centipawnSearchOptionsForPlay(ctx.scope.url.searchParams, visits),
         signal,
         historyFens: searchHistoryFens(ctx.positions, ctx.positions.length),
-        ...centipawnSearchOptions,
-        includePv: true,
         onProgress: (progress) => {
           if (!signal.aborted)
             ctxShowSearchProgress(ctx, 'Centipawn search', {

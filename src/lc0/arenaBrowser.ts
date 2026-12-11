@@ -22,7 +22,7 @@ import {
   updateRuntimeFallbackWarning,
 } from '../nn/runtimeAudit.ts';
 import { CENTIPAWN_MODELS } from '../nn/runtimeRegistry.ts';
-import { centipawnSearchOptions } from '../search/centipawn.ts';
+import { centipawnSearchOptionsForParams } from '../search/centipawn.ts';
 import type { Node as PuctNode } from '../search/puct.ts';
 import { type SearchResult as CentipawnSearchResult, chooseMove } from '../search/puct.ts';
 import { abortSignalAny } from './abortSignalAny.ts';
@@ -355,6 +355,7 @@ interface EngineOutputSnapshot {
 const pageDom = createBrowserDom();
 const { el, inputEl, maybeEl, selectEl } = routeDom<'arena'>(pageDom);
 const params = new URLSearchParams(location.search);
+const centipawnSearchOptions = centipawnSearchOptionsForParams(params);
 const DEFAULT_MODEL_URL = resolvePublicAssetUrl('/models/lc0/t1-256x10-distilled-swa-2432500.batch1.f16.qdq8.onnx');
 const blockedModelOverride = phoneBlockedBigNetModelUrl(params.get('model'));
 const { modelUrl: MODEL_URL, deviceSelection: LC0_DEVICE_MODEL_SELECTION } = lc0SmallModelRequest(

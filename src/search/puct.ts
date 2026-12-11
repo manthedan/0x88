@@ -837,17 +837,20 @@ export class GumbelRootPolicy extends ClassicPUCTPolicy {
 
 export const classicPuctPolicy = new ClassicPUCTPolicy();
 export const progressiveWideningPuctPolicy = new ProgressiveWideningPUCTPolicy();
-export const montyLitePuctPolicy = new ProgressiveWideningPUCTPolicy({
-  topP: 0.85,
-  minActions: 6,
-  visitsPerAction: 8,
-  actionsPerStep: 2,
-  wideningSchedule: 'exponential',
-  visitThresholdPower: 2,
-  includeForcing: true,
-  giniExploreScale: 0.5,
-  giniExploreMode: 'sharp',
-});
+export function createMontyLitePuctPolicy(giniExploreScale: number) {
+  return new ProgressiveWideningPUCTPolicy({
+    topP: 0.85,
+    minActions: 6,
+    visitsPerAction: 8,
+    actionsPerStep: 2,
+    wideningSchedule: 'exponential',
+    visitThresholdPower: 2,
+    includeForcing: true,
+    giniExploreScale,
+    giniExploreMode: 'sharp',
+  });
+}
+export const montyLitePuctPolicy = createMontyLitePuctPolicy(0.5);
 export const actionValuePuctPolicy = new ActionValuePUCTPolicy();
 export const auxPuctPolicy = new AuxPUCTPolicy();
 
