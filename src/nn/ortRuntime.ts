@@ -7,6 +7,7 @@ import { trackEngineRetirement } from '../lc0/engineRetirement.ts';
 import { untilAborted } from '../lc0/modelCache.ts';
 import { isOnnxModelParseError, OrtSessionFallbackError, ortErrorMessage } from '../lc0/onnxModelRecovery.ts';
 import { supportsWasmRelaxedSimdIntegerDot } from '../lc0/wasmFeatures.ts';
+import { isLaq2Bytes, isLaq2UrlOrPath, unpackLaq2ToOnnx } from './laqm2.ts';
 import { foldOnnxDequantizeLinear } from './onnxDequantFold.ts';
 import {
   explicitWasmOnlyOrtEpPin,
@@ -226,6 +227,7 @@ export type OrtWebGpuDiagnosticsSnapshot = {
 };
 
 export type OrtRuntimeDiagnostics = OrtSessionDiagnostics & {
+  laq2Unpack?: Laq2UnpackStats;
   requestedEp: OrtExecutionProviderPreference;
   resolvedExecutionProviders: string[];
   describe: string;
@@ -346,7 +348,9 @@ type PreparedOrtModelInput = {
   original?: OrtModelSource;
 };
 
-async function prepareOrtModelInput(modelPath: OrtModelInput, reloadModel?: () => Promise<OrtModelInput>): Promise<PreparedOrtModelInput> {
+async function prepareOrtModelInput(input: OrtModelInput, options: CreateOrtSessionOptions): Promise<PreparedOrtModelInput> {
+  const modelPath = await resolveOrtModelInput(input, options);
+  const { reloadModel } = options;
   if (!ortDequantFoldEnabled()) {
     lastOrtDequantFold = { enabled: false, foldedNodes: 0, skippedNodes: 0, removedInitializers: 0, bytesBefore: 0, bytesAfter: 0, elapsedMs: 0 };
     return { input: modelPath };
@@ -941,6 +945,7 @@ export async function collectOrtRuntimeDiagnostics(options: { probeAdapter?: boo
   const webgpu = ort.env.webgpu as unknown as { powerPreference?: string } | undefined;
   const artifact = requestedOrtWasmArtifact();
   const diag: OrtRuntimeDiagnostics = {
+    laq2Unpack: getLastLaq2UnpackStats(),
     ...collectOrtSessionDiagnostics(),
     requestedEp: requestedOrtExecutionProvider(),
     resolvedExecutionProviders: lastOrtExecutionProviders ?? resolvedOrtExecutionProviders(),
@@ -1111,7 +1116,23 @@ export type OrtSessionAttemptPlan = {
   note: (message: string | null) => string | undefined;
 };
 
+export type Laq2UnpackStats = {
+  laq2Bytes: number;
+  onnxBytes: number;
+  fetchMs: number;
+  unpackMs: number;
+};
+
+let lastLaq2Unpack: Laq2UnpackStats | undefined;
+
+export function getLastLaq2UnpackStats(): Laq2UnpackStats | undefined {
+  return lastLaq2Unpack && { ...lastLaq2Unpack };
+}
+
 export type CreateOrtSessionOptions = {
+  format?: 'auto' | 'laq2' | 'onnx';
+  /** Per-load attribution when multiple Arena seats initialize concurrently. */
+  onLaq2Unpack?: (stats: Laq2UnpackStats) => void;
   /** Cancel preparation waits and future native attempts; already-admitted creation is released before rejection. */
   signal?: AbortSignal;
   /**
@@ -1164,6 +1185,53 @@ export function planOrtSessionAttempts(
   return attempts;
 }
 
+export async function resolveOrtModelInput(input: OrtModelInput, options: CreateOrtSessionOptions = {}): Promise<OrtModelInput> {
+  lastLaq2Unpack = undefined;
+  const { format = 'auto', signal } = options;
+  signal?.throwIfAborted();
+  if (format === 'onnx') return input;
+  let fetchMs = 0;
+  let bytes: Uint8Array;
+  const packed = format === 'laq2' || (typeof input === 'string' && isLaq2UrlOrPath(input));
+  if (typeof input === 'string') {
+    // Preserve ORT's normal path handling (including ONNX external data).
+    const local = runningUnderNode() && typeof document === 'undefined' && !/^(?:https?:|blob:|data:)/i.test(input);
+    if (!packed && (local ? /\.onnx$/i.test(input) : !/^(?:blob:|data:)/i.test(input))) return input;
+    const start = performance.now();
+    if (local) {
+      const fs = globalThis.process?.getBuiltinModule?.('node:fs/promises') as {
+        readFile(path: string | URL, options: { signal?: AbortSignal }): Promise<Uint8Array>;
+      };
+      try {
+        bytes = await fs.readFile(input.startsWith('file:') ? new URL(input) : input, { signal });
+      } catch (error) {
+        // Extensionless names can be opaque ORT inputs. Only a known bundle requires a local read.
+        signal?.throwIfAborted();
+        if (!packed) return input;
+        throw error;
+      }
+      if (/\.laq2\.br$/i.test(input)) {
+        const zlib = globalThis.process?.getBuiltinModule?.('node:zlib') as { brotliDecompressSync(data: Uint8Array): Uint8Array };
+        bytes = zlib.brotliDecompressSync(bytes);
+      }
+    } else {
+      const response = await fetch(input, { signal });
+      if (!response.ok) throw new Error(`Failed to fetch model ${input}: ${response.status} ${response.statusText}`);
+      bytes = new Uint8Array(await response.arrayBuffer());
+    }
+    fetchMs = performance.now() - start;
+    signal?.throwIfAborted();
+  } else {
+    bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+  }
+  if (!packed && !isLaq2Bytes(bytes)) return input;
+  const start = performance.now();
+  const onnx = unpackLaq2ToOnnx(bytes);
+  lastLaq2Unpack = { laq2Bytes: bytes.byteLength, onnxBytes: onnx.byteLength, fetchMs, unpackMs: performance.now() - start };
+  options.onLaq2Unpack?.({ ...lastLaq2Unpack });
+  return onnx;
+}
+
 export function createOrtSession(modelPath: OrtModelInput, options: CreateOrtSessionOptions = {}): Promise<ort.InferenceSession> {
   // Async frames retain original argument registers even after reassignment.
   // Only this synchronous, consumed holder ever receives the raw argument.
@@ -1188,7 +1256,7 @@ async function prepareOrtThread({ signal, webgpuOnly }: CreateOrtSessionOptions)
 
 async function createOrtSessionFromSource(takeModel: () => OrtModelInput, options: CreateOrtSessionOptions): Promise<ort.InferenceSession> {
   const { providers, wasmFallback } = await prepareOrtThread(options);
-  let prepared: PreparedOrtModelInput | undefined = await prepareOrtModelInput(takeModel(), options.reloadModel);
+  let prepared: PreparedOrtModelInput | undefined = await prepareOrtModelInput(takeModel(), options);
   const attempts = planOrtSessionAttempts(prepared, providers, wasmFallback, options);
   const foldedBuffer = prepared.foldedBuffer;
   prepared = undefined;

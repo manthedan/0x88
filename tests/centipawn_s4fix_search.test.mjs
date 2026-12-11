@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { stripTypeScriptTypes } from 'node:module';
 import test from 'node:test';
 import { parseFen } from '../src/chess/board.ts';
+import { centipawnAssets } from '../src/lc0/centipawnAssets.ts';
 import { createCentipawnEvaluatorCache } from '../src/lc0/centipawnEvaluatorCache.ts';
 import { createPlayEngines } from '../src/lc0/play/playEngines.ts';
-import { centipawnModelIdForUrls, S4FIX_V_EMA_MODEL_ID, squareformerModelSettings } from '../src/nn/runtimeRegistry.ts';
+import { S4FIX_V_EMA_MODEL_ID, squareformerModelSettings } from '../src/nn/runtimeRegistry.ts';
 import { centipawnSearchOptions } from '../src/search/centipawn.ts';
 import { montyLitePuctPolicy } from '../src/search/puct.ts';
 import { testAnalysisEngines } from './lib/analysis_engines.mjs';
@@ -35,7 +35,7 @@ test('all Centipawn product PUCT paths use the native model constants', async ()
   ]) {
     const source = readFileSync(new URL(`../src/lc0/${surface}Browser.ts`, import.meta.url), 'utf8');
     assert.equal((source.match(/\.\.\.centipawnSearchOptions/g) ?? []).length, paths, surface);
-    if (surface !== 'play') assert.match(source, /\/models\/s4fix_v_ema.onnx/);
+    if (surface !== 'play') assert.match(source, /centipawnAssets\(params\)/);
   }
   // Play's engine host loads the shipped model on the ORT lane.
   const loads = [];
@@ -53,27 +53,14 @@ test('all Centipawn product PUCT paths use the native model constants', async ()
   assert.equal(loads[0][2], 'ort');
 });
 
-function arenaCentipawnModel() {
-  const source = readFileSync(new URL('../src/lc0/arenaBrowser.ts', import.meta.url), 'utf8');
-  const start = source.indexOf('function centipawnModel()');
-  const end = source.indexOf('\nfunction ', start + 1);
-  const body = stripTypeScriptTypes(source.slice(start, end));
-  const extracted = new Function(
-    'centipawnModelIdForUrls',
-    'LEGACY_CENTIPAWN_OVERRIDE',
-    'CENTIPAWN_MODEL_URL',
-    'CENTIPAWN_META_URL',
-    `${body}\nreturn centipawnModel();`,
-  );
-  return (...args) => extracted(centipawnModelIdForUrls, ...args);
-}
+const arenaCentipawnModel = (_legacyOverride, modelUrl, metaUrl) => centipawnAssets(new URLSearchParams({ centipawnModel: modelUrl, centipawnMeta: metaUrl }));
 
 // Analysis resolves its model in the engine host.
 const analysisCentipawnModel = (legacyOverride, modelUrl, metaUrl) =>
   testAnalysisEngines({ centipawn: { legacyOverride, modelUrl, metaUrl, legacyModelUrl: '', legacyMetaUrl: '', manifestUrl: '' } }).centipawnModel();
 
 test('research URL overrides do not inherit the shipped model settings', () => {
-  for (const model of [analysisCentipawnModel, arenaCentipawnModel()]) {
+  for (const model of [analysisCentipawnModel, arenaCentipawnModel]) {
     const shipped = model(false, '/models/s4fix_v_ema.onnx', '/models/s4fix_v_ema.meta.json');
     assert.equal(shipped.modelId, S4FIX_V_EMA_MODEL_ID);
     const custom = model(false, '/models/other.onnx', '/models/other.meta.json');

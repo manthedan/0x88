@@ -463,12 +463,12 @@ export class SquareFormerEvaluator implements Evaluator {
     modelPath: string | Uint8Array | ArrayBuffer,
     meta: SquareFormerMeta,
     settings: SquareFormerSettings = {},
-    options: { verifiedCentipawn?: boolean; signal?: AbortSignal } = {},
+    options: ort.CreateOrtSessionOptions & { verifiedCentipawn?: boolean } = {},
   ): Promise<SquareFormerEvaluator> {
     const session =
       options.verifiedCentipawn && typeof modelPath === 'string'
         ? await createCentipawnOrtSession(modelPath, undefined, options.signal)
-        : await ort.createOrtSession(modelPath, { signal: options.signal });
+        : await ort.createOrtSession(modelPath, options);
     return new SquareFormerEvaluator(session, meta, settings);
   }
   async evaluate(board: BoardState, context: EvaluationContext = {}): Promise<Evaluation> {

@@ -2,15 +2,35 @@ export type BrowserRuntimeSelector = 'auto' | 'ort' | 'tvmjs-webgpu' | 'custom-w
 
 export const S4FIX_V_EMA_MODEL_ID = 's4fix-v-ema';
 
-/** Registered Centipawn model id named by served file URLs, or null for an unregistered model. */
+export const CENTIPAWN_MODELS = [
+  { id: S4FIX_V_EMA_MODEL_ID, path: '/models/s4fix_v_ema.onnx', aliases: ['s4fix_v_ema'] },
+  { id: 's4-cd400k', path: '/laq2-models/s4_cd400k_ptq8had.laq2', aliases: ['s4_cd400k'] },
+  { id: 's4-armD-A', path: '/laq2-models/armD_s4A_laqm2_3p1M.laq2', aliases: ['armD_s4A_laqm2_3p1M', 's4_armD_A'] },
+] as const;
+
+export function modelMetaUrl(model: string, explicit?: string | null): string {
+  if (explicit) return explicit;
+  const path = model.split(/[?#]/, 1)[0];
+  const suffix = /\.(?:onnx|laq2(?:\.br)?)$/i;
+  if (!suffix.test(path)) throw new Error('Specify a metadata URL for models without an ONNX or LAQ2 filename');
+  return path.replace(suffix, '.meta.json') + model.slice(path.length);
+}
+
+/** Prefer the model filename to a shared metadata filename. Ignore query and fragment values. */
 export function centipawnModelIdForUrls(...urls: string[]): string | null {
-  const text = urls.join(' ');
-  if (text.includes('s4fix_v_ema') || text.includes(S4FIX_V_EMA_MODEL_ID)) return S4FIX_V_EMA_MODEL_ID;
+  for (const url of urls) {
+    const file = url.split(/[?#]/, 1)[0].split('/').pop() ?? '';
+    for (const { id, aliases } of CENTIPAWN_MODELS) {
+      if ([id, ...aliases].some((name) => file === name || file.startsWith(name + '.') || file.startsWith(name + '_'))) return id;
+    }
+  }
   return null;
 }
 
 export function squareformerModelSettings(modelId: string): { policyTemperature: number; nativeHistory: boolean } {
-  return modelId === S4FIX_V_EMA_MODEL_ID ? { policyTemperature: 2, nativeHistory: true } : { policyTemperature: 1, nativeHistory: false };
+  return CENTIPAWN_MODELS.some((model) => model.id === modelId)
+    ? { policyTemperature: 2, nativeHistory: true }
+    : { policyTemperature: 1, nativeHistory: false };
 }
 
 export function parseBrowserRuntimeSelector(value: string | null | undefined): BrowserRuntimeSelector {

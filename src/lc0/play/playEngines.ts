@@ -4,8 +4,8 @@
 // No DOM: callers pass an EngineUiPort for notes and download progress.
 import type { createBrowserSquareformerRuntimeEvaluator } from '../../nn/browserRuntimeEvaluator.ts';
 import type { Evaluator } from '../../nn/evaluator.ts';
-import { resolvePublicAssetUrl } from '../assetUrls.ts';
 import { acquireBigNetSearcherAsync, type BigNetKey, peekBigNetSearcher, preparePhoneBigNet, releaseUnusedBigNetSearchers } from '../bigNetSessionPool.ts';
+import { centipawnAssets as playCentipawnAssets } from '../centipawnAssets.ts';
 import { createCentipawnEvaluatorCache } from '../centipawnEvaluatorCache.ts';
 import { inactiveCpuEnginesToEvict, PendingCpuNewGames } from '../cpuEngineResidency.ts';
 import { isMemoryConstrainedDevice } from '../deviceMemoryClass.ts';
@@ -66,15 +66,9 @@ export interface PlayEngineDeps {
 
 const BIG_NET_KEYS: readonly BigNetKey[] = ['bt4', 't3', 'lqo'];
 
-export interface CentipawnAssets {
-  onnx: string;
-  meta: string;
-}
+export { playCentipawnAssets };
+export type CentipawnAssets = ReturnType<typeof playCentipawnAssets>;
 
-/** Resolved against the page's asset base when called: a client-side navigation can change ?assetBase=. */
-export function playCentipawnAssets(): CentipawnAssets {
-  return { onnx: resolvePublicAssetUrl('/models/s4fix_v_ema.onnx'), meta: resolvePublicAssetUrl('/models/s4fix_v_ema.meta.json') };
-}
 const RECLAIM_NOTE = 'Freeing memory…';
 
 function createPlayCpuEngine(option: PlayEngineSpec): CpuEngine | Promise<CpuEngine> {
@@ -244,7 +238,7 @@ export function createPlayEngines(deps: PlayEngineDeps) {
     const loading = centipawn.get(
       key,
       {
-        spec: { id: 's4fix-v-ema', modelId: 's4fix-v-ema', label: 'Centipawn', onnx: assets.onnx, meta: assets.meta, runtime: 'ort' },
+        spec: { id: assets.modelId, ...assets, label: 'Centipawn', runtime: 'ort' },
         options: { runtime: 'ort', audit: { surface: 'play' } },
         maxEntries: 4096,
         label: 'centipawn-play:ort',

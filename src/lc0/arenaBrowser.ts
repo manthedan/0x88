@@ -21,7 +21,7 @@ import {
   reconcileRuntimeFallbackWarning,
   updateRuntimeFallbackWarning,
 } from '../nn/runtimeAudit.ts';
-import { centipawnModelIdForUrls } from '../nn/runtimeRegistry.ts';
+import { CENTIPAWN_MODELS } from '../nn/runtimeRegistry.ts';
 import { centipawnSearchOptions } from '../search/centipawn.ts';
 import type { Node as PuctNode } from '../search/puct.ts';
 import { type SearchResult as CentipawnSearchResult, chooseMove } from '../search/puct.ts';
@@ -115,6 +115,7 @@ import {
   probeBt4Support,
   renderBigNetCpuWarning,
 } from './bt4Engine.ts';
+import { centipawnAssets } from './centipawnAssets.ts';
 import { createCentipawnEvaluatorCache } from './centipawnEvaluatorCache.ts';
 import { barChartRowAt, barChartViewHeight, type ChartSeries, hBarChartSvg, lineChartFractionAt, lineChartSvg } from './charts.ts';
 import { isMemoryConstrainedDevice, phoneReclaimSettings } from './deviceMemoryClass.ts';
@@ -123,8 +124,8 @@ import { type GameResultCode, gameOutcome } from './engineBattle.ts';
 import {
   ARENA_SEAT_STORAGE_KEY,
   canonicalEngineFamily,
-  centipawnEngineLabel,
   centipawnVariantOptions,
+  centipawnEngineLabel as defaultCentipawnLabel,
   defaultStaticEngineVariant,
   type EngineFamily,
   type EngineRow,
@@ -362,14 +363,13 @@ const { modelUrl: MODEL_URL, deviceSelection: LC0_DEVICE_MODEL_SELECTION } = lc0
   resolvePublicAssetUrl,
 );
 let arenaLc0ServedModelUrl = '';
-const DEFAULT_CENTIPAWN_MODEL_URL = '/models/s4fix_v_ema.onnx';
-const DEFAULT_CENTIPAWN_META_URL = '/models/s4fix_v_ema.meta.json';
-const CENTIPAWN_MODEL_URL = resolvePublicAssetUrl(
-  isV0DeployProfile() ? DEFAULT_CENTIPAWN_MODEL_URL : (params.get('centipawnModel') ?? params.get('centipawnOnnx') ?? DEFAULT_CENTIPAWN_MODEL_URL),
-);
-const CENTIPAWN_META_URL = resolvePublicAssetUrl(
-  isV0DeployProfile() ? DEFAULT_CENTIPAWN_META_URL : (params.get('centipawnMeta') ?? DEFAULT_CENTIPAWN_META_URL),
-);
+const pageCentipawn = centipawnAssets(params);
+const benchmarkVariants =
+  !isV0DeployProfile() &&
+  (params.get('centipawnBench') === '1' ||
+    ['seatA', 'seatB', 'engineA', 'engineB', 'opponentVariant'].some((key) =>
+      CENTIPAWN_MODELS.some((model) => params.get(key)?.split(/[:;,]/).includes(model.id)),
+    ));
 type Lc0ArenaRuntime = BrowserLc0Runtime;
 type Lc0ArenaPreset = 'stable' | 'custom';
 const REQUESTED_RECKLESS_EXPLICIT = hasExplicitRecklessVariant(params);
@@ -753,21 +753,20 @@ function centipawnRuntimeForVariant(variant: string): 'auto' | 'ort' {
   return variant.endsWith('-ort') ? 'ort' : 'auto';
 }
 
-function centipawnHybridManifestStatusText(): string {
-  return 'Centipawn s4fix-v-ema · ORT Web only';
+function centipawnModel(variant: string) {
+  return benchmarkVariants ? centipawnAssets(params, variant) : pageCentipawn;
 }
 
-function centipawnModel(): { modelId: string; onnx: string; meta: string } {
-  return {
-    modelId: centipawnModelIdForUrls(CENTIPAWN_MODEL_URL, CENTIPAWN_META_URL) ?? CENTIPAWN_MODEL_URL,
-    onnx: CENTIPAWN_MODEL_URL,
-    meta: CENTIPAWN_META_URL,
-  };
+function centipawnEngineLabel(variant: string) {
+  const model = centipawnModel(variant);
+  return benchmarkVariants || model.modelId !== CENTIPAWN_MODELS[0].id
+    ? `${defaultCentipawnLabel(variant)} · ${model.modelId}`
+    : defaultCentipawnLabel(variant);
 }
 
 function centipawnEvaluatorCacheKey(variant: string): string {
   const runtime = centipawnRuntimeForVariant(variant);
-  const model = centipawnModel();
+  const model = centipawnModel(variant);
   return `${runtime}:${model.onnx}:${model.meta}`;
 }
 
@@ -781,7 +780,7 @@ function activeCentipawnEvaluatorKeys(): Set<string> {
 
 function centipawnEvaluator(variant: string, signal?: AbortSignal): Promise<Evaluator> {
   const runtime = centipawnRuntimeForVariant(variant);
-  const model = centipawnModel();
+  const model = centipawnModel(variant);
   const key = centipawnEvaluatorCacheKey(variant);
   const loading = centipawnCache.get(
     key,
@@ -1613,7 +1612,11 @@ function variantOptions(family: EngineFamily): { value: string; label: string; d
       const state = bigNetOptionState(config, peekBigNetSearcher(config.key)?.backend);
       return { ...option, label: `${option.label}${state.suffix}`, disabled: option.disabled || state.disabled };
     });
-  if (family === 'centipawn') return centipawnVariantOptions();
+  if (family === 'centipawn') {
+    const options = centipawnVariantOptions().map((option) => ({ ...option, label: option.label.replace('s4fix', pageCentipawn.modelId) }));
+    if (benchmarkVariants) options.push(...CENTIPAWN_MODELS.map((model) => ({ value: model.id, label: model.id + ' · ORT' })));
+    return options;
+  }
   if (family === 'sf') return stockfishVariantOptions();
   if (family === 'viridithas')
     return availableViridithasVariants().map((v) => {
@@ -1726,7 +1729,7 @@ function refreshArenaMemoryGuard(): void {
 
 function runtimeAuditIdentityForRow(row: EngineRow): string | null {
   if (row.family === 'centipawn') {
-    const model = centipawnModel();
+    const model = centipawnModel(row.variant);
     return browserRuntimeAuditIdentity({
       source: 'active-arena-engine',
       surface: 'arena',
@@ -2060,8 +2063,7 @@ function engineRuntimeDiagnosticsText(): string {
       const searcher = peekBigNetSearcher(config.key);
       return `${name}: ${budgetText(row)} · ${searcher?.loaded ? `loaded ${searcher.backend || 'WebGPU'}` : 'lazy worker'} · ${config.name} · batch ${config.recommendedBatchSize} · pipeline depth ${config.recommendedPipelineDepth} · eval cache ${arenaCacheEntries()} · ~${config.approxMb}MB net · ${searcher?.servedModelUrl || config.modelUrl}`;
     }
-    if (row?.family === 'centipawn')
-      return `${name}: ${budgetText(row)} · SquareFormer ${centipawnRuntimeForVariant(row.variant)} · ${centipawnHybridManifestStatusText()}`;
+    if (row?.family === 'centipawn') return `${name}: ${budgetText(row)} · SquareFormer ${centipawnRuntimeForVariant(row.variant)} · ORT Web only`;
     if (row?.family === 'sf') {
       const kind = row.variant === 'full' ? 'full' : 'lite';
       const threads = stockfishThreadsPlanned();
@@ -2770,7 +2772,7 @@ async function renderRuntimeBadge(ortDiagnostics?: OrtRuntimeDiagnostics): Promi
     const sab = runtimeSharedArrayBuffer ? 'SAB yes' : 'SAB no';
     const sfThreads = threadedStockfishAvailable() ? 'SF threaded yes' : 'SF threaded no';
     const ort = diag ? ` · ${diag.describe} · ORT wasm threads ${diag.wasm.numThreads ?? '?'} · ORT sessions ${diag.sessions.active} active` : '';
-    badge.textContent = `Runtime: ${isolated} · ${sab} · ${webgpu}${ort} · ${sfThreads} · ${centipawnHybridManifestStatusText()}`;
+    badge.textContent = `Runtime: ${isolated} · ${sab} · ${webgpu}${ort} · ${sfThreads} · Centipawn ORT Web only`;
     badge.classList.toggle('ready', runtimeIsolation && (hasWebGpu || runtimeSharedArrayBuffer));
     badge.classList.toggle('warn', !runtimeIsolation || !hasWebGpu);
   } catch (error) {
@@ -3895,7 +3897,7 @@ async function checkpointCompatibility(): Promise<string> {
     release: channel.releaseId,
     query: location.search,
     model: MODEL_URL,
-    centipawn: CENTIPAWN_MODEL_URL,
+    centipawn: pageCentipawn.onnx,
     dial: resourceBroker.getDial(),
   });
 }

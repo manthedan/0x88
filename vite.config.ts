@@ -3,6 +3,7 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig, type Plugin } from 'vite';
 import kitConfig from './kit.config.js';
 import { patchChessgroundSvg } from './src/lc0/chessgroundArrowPatch.ts';
+import { laq2Plugin } from './vite.laq2.ts';
 
 const crossOriginIsolationHeaders = {
   'Cross-Origin-Opener-Policy': 'same-origin',
@@ -52,7 +53,10 @@ const shippedModelPins = Object.fromEntries(
 
 export default defineConfig({
   cacheDir: sharedNodeModules ? '.vite-cache' : undefined,
-  plugins: labOnly ? [] : [chessgroundArrows(), sveltekit(kitConfig)],
+  plugins: [
+    laq2Plugin(kitConfig.files.assets, process.env.NETLIFY_R2_RELEASE_DIST || 'dist-client'),
+    ...(labOnly ? [] : [chessgroundArrows(), sveltekit(kitConfig)]),
+  ],
   // Build-time constant: src/hooks.ts refuses lab routes in product builds. A bare
   // global, not import.meta.env.VITE_*, which Vite would also copy into every bundled env object.
   define: { __BUILD_SCOPE__: JSON.stringify(process.env.BUILD_SCOPE ?? ''), __SHIPPED_MODEL_PINS__: JSON.stringify(shippedModelPins) },

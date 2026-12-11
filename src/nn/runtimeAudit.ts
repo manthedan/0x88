@@ -1,3 +1,4 @@
+import type { Laq2UnpackStats } from './ortRuntime.ts';
 export type BrowserRuntimeAuditDetail = {
   source: string;
   surface?: string;
@@ -6,6 +7,7 @@ export type BrowserRuntimeAuditDetail = {
   modelId?: string;
   modelUrl?: string;
   metaUrl?: string;
+  laq2Unpack?: Laq2UnpackStats;
   requestedRuntime?: string;
   resolvedRuntime?: string;
   runtimeConfigId?: string;

@@ -188,6 +188,7 @@ import {
   renderBigNetCpuWarning,
   waitForBigNetAsset,
 } from './bt4Engine.ts';
+import { centipawnAssets } from './centipawnAssets.ts';
 import { disposeOrtWorker } from './disposeOrtWorker.ts';
 import {
   canonicalEngineFamily,
@@ -320,8 +321,6 @@ const { modelUrl: MODEL_URL, deviceSelection: LC0_DEVICE_MODEL_SELECTION } = lc0
   isV0DeployProfile() || blockedModelOverride ? null : params.get('model'),
   resolvePublicAssetUrl,
 );
-const DEFAULT_CENTIPAWN_MODEL_URL = '/models/s4fix_v_ema.onnx';
-const DEFAULT_CENTIPAWN_META_URL = '/models/s4fix_v_ema.meta.json';
 type Lc0AnalysisRuntime = BrowserLc0Runtime;
 const REQUESTED_RECKLESS_EXPLICIT = hasExplicitRecklessVariant(params);
 let REQUESTED_RECKLESS_VARIANT = recklessVariantFromParams(params);
@@ -365,21 +364,7 @@ const stormphraxBrowserVariants = createBrowserVariantSelector({
   byKey: stormphraxVariantByKey,
 });
 
-function sameOriginPathParam(names: string[], fallback: string, allowedPrefixes: string[]): string {
-  for (const name of names) {
-    const raw = params.get(name);
-    if (!raw) continue;
-    try {
-      const url = new URL(raw, location.origin);
-      if (url.origin === location.origin && allowedPrefixes.some((prefix) => url.pathname.startsWith(prefix))) return `${url.pathname}${url.search}${url.hash}`;
-    } catch {}
-    console.warn(`[lc0-analysis] ignoring unsafe ${name} override`, raw);
-  }
-  return fallback;
-}
-
-const CENTIPAWN_MODEL_URL = resolvePublicAssetUrl(sameOriginPathParam(['centipawnModel', 'centipawnOnnx'], DEFAULT_CENTIPAWN_MODEL_URL, ['/models/']));
-const CENTIPAWN_META_URL = resolvePublicAssetUrl(sameOriginPathParam(['centipawnMeta'], DEFAULT_CENTIPAWN_META_URL, ['/models/']));
+const { onnx: CENTIPAWN_MODEL_URL, meta: CENTIPAWN_META_URL } = centipawnAssets(params);
 
 let openingNameIndex: OpeningNameIndex | null = null;
 let openingNamesUnavailable = false;
@@ -1172,7 +1157,7 @@ function multiPv(): number {
 }
 
 function centipawnHybridManifestStatusText(): string {
-  return 'Centipawn s4fix-v-ema · ORT Web only';
+  return `Centipawn ${engines.centipawnModel().modelId} · ORT Web only`;
 }
 
 function centipawnHistoryFens(positions: BoardState[]): string[] {
@@ -1493,7 +1478,8 @@ function analysisEngineFamilyOptions(): { value: EngineFamily; label: string }[]
 
 function variantOptions(family: EngineFamily): { value: string; label: string; disabled?: boolean }[] {
   if (isV0DeployProfile() && !['lc0', 'centipawn', 'sf', 'reckless', 'berserk', 'viridithas', 'plentychess', 'stormphrax'].includes(family)) return [];
-  if (family === 'centipawn') return centipawnVariantOptions();
+  if (family === 'centipawn')
+    return centipawnVariantOptions().map((option) => ({ ...option, label: option.label.replace('s4fix', engines.centipawnModel().modelId) }));
   if (family === 'lc0')
     return lc0VariantOptions(true).map((option) => {
       if (!isLc0BigNetVariant(option.value)) return option;

@@ -100,7 +100,7 @@ function playModelRequest(url: URL): Pick<PlayContext, 'blockedModelOverride' | 
     blockedModelOverride,
     lc0SmallModel: lc0SmallModelRequest(defaultModelUrl, isV0DeployProfile() || blockedModelOverride ? null : requested, resolvePublicAssetUrl),
     maia3ModelUrls: maia3ModelFallbackUrls(),
-    centipawnAssets: playCentipawnAssets(),
+    centipawnAssets: playCentipawnAssets(url.searchParams),
   };
 }
 
@@ -397,12 +397,12 @@ function ctxSetRuntimeWarning(ctx: PlayContext, text: string): void {
   warning.hidden = false;
 }
 
-function playOptionMatchesRuntimeAudit(option: PlayEngineOption, detail: BrowserRuntimeAuditDetail): boolean {
+function playOptionMatchesRuntimeAudit(ctx: PlayContext, option: PlayEngineOption, detail: BrowserRuntimeAuditDetail): boolean {
   return (
     option.id === 'centipawn' &&
     detail.family === 'centipawn' &&
     detail.engineLabel === 'Centipawn' &&
-    detail.modelId === 's4fix-v-ema' &&
+    detail.modelId === ctx.centipawnAssets.modelId &&
     detail.requestedRuntime === 'ort'
   );
 }
@@ -413,7 +413,7 @@ function ctxRestoreSelectedRuntimeWarning(ctx: PlayContext): void {
   clearRuntimeFallbackWarning(warning);
   const option = ctxSelectedEngine(ctx);
   for (const detail of ctx.runtimeFallbackAudits.values()) {
-    if (playOptionMatchesRuntimeAudit(option, detail)) updateRuntimeFallbackWarning(warning, detail);
+    if (playOptionMatchesRuntimeAudit(ctx, option, detail)) updateRuntimeFallbackWarning(warning, detail);
   }
 }
 
@@ -1324,7 +1324,10 @@ function ctxRenderEngineCaution(ctx: PlayContext): void {
     caution.textContent = `First move downloads the ~${config.approxMb}MB net.${odds}${memory ?? ''} ${cpu}`.trimEnd();
     caution.hidden = false;
   } else if (option.family === 'centipawn') {
-    caution.textContent = 'First use downloads the 6.2MB Centipawn model and ONNX Runtime Web.';
+    caution.textContent =
+      ctx.centipawnAssets.modelId !== 's4fix-v-ema'
+        ? `Centipawn · ${ctx.centipawnAssets.modelId} · ONNX Runtime Web`
+        : 'First use downloads the 6.2MB Centipawn model and ONNX Runtime Web.';
     caution.hidden = false;
   } else {
     caution.hidden = true;
@@ -1967,7 +1970,7 @@ function ctxInit(ctx: PlayContext): void {
     const identity = browserRuntimeAuditIdentity(detail);
     if (detail.fallbackReason) ctx.runtimeFallbackAudits.set(identity, detail);
     else ctx.runtimeFallbackAudits.delete(identity);
-    if (playOptionMatchesRuntimeAudit(ctxSelectedEngine(ctx), detail)) ctxRestoreSelectedRuntimeWarning(ctx);
+    if (playOptionMatchesRuntimeAudit(ctx, ctxSelectedEngine(ctx), detail)) ctxRestoreSelectedRuntimeWarning(ctx);
   });
   ctx.scope.listen(ctx.dom.el('takeback'), 'click', () => ctxTakeback(ctx));
   ctx.scope.listen(ctx.dom.el('navFirst'), 'click', () => ctxNavigate(ctx, 'first'));
