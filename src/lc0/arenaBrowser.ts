@@ -155,7 +155,7 @@ import {
 import { awaitEngineRetirements, trackEngineRetirement } from './engineRetirement.ts';
 import { engineVariantMenuLabel } from './engineVariantLabels.ts';
 import { arenaComparisonStatus, arenaLaneOutput, compareArenaEvals, evalPercent, searchAgeLabel } from './evalCompare.ts';
-import { GameTree } from './gameTree.ts';
+import { GameTree, treeUciHistory } from './gameTree.ts';
 import { requestLargeNetDownloadConsent, showPhoneLargeNetFallback } from './largeNetConsent.ts';
 import { inspectLargeNetDownload } from './largeNetDownload.ts';
 import { createBrowserSquareformerRuntimeEvaluator, createLc0OnnxEvaluatorFromUrl } from './lazyOrtEvaluators.ts';
@@ -216,7 +216,6 @@ import {
   stormphraxVariantUnsupportedReason,
 } from './stormphraxVariants.ts';
 import { buildSchedule, type ScheduledGame, type TournamentMode, TournamentStandings, tournamentPairings } from './tournament.ts';
-import { uciGameHistory } from './uciGameHistory.ts';
 import { canUsePersistentViridithasWasi, ViridithasEngine } from './viridithasEngine.ts';
 import {
   checkViridithasVariantAsset,
@@ -246,7 +245,7 @@ interface ArenaWarmupStatus {
 interface ArenaEngine {
   id: string;
   name: string;
-  move(positions: BoardState[], signal: AbortSignal): Promise<string | null>;
+  move(positions: BoardState[], signal: AbortSignal, tree: GameTree): Promise<string | null>;
   warmup?(signal: AbortSignal): Promise<void>;
   warmupStatus?: ArenaWarmupStatus;
   bigNet?: true;
@@ -2394,26 +2393,6 @@ function recordStockfishOutput(engineId: string, engineName: string, fen: string
   recordUciOutput(engineId, engineName, 'SF', fen, move, lines, elapsedMs);
 }
 
-function recordRecklessOutput(engineId: string, engineName: string, fen: string, move: string | null, lines: StockfishInfoLine[], elapsedMs?: number): void {
-  recordUciOutput(engineId, engineName, 'Reckless', fen, move, lines, elapsedMs);
-}
-
-function recordViridithasOutput(engineId: string, engineName: string, fen: string, move: string | null, lines: StockfishInfoLine[], elapsedMs?: number): void {
-  recordUciOutput(engineId, engineName, 'Viridithas', fen, move, lines, elapsedMs);
-}
-
-function recordBerserkOutput(engineId: string, engineName: string, fen: string, move: string | null, lines: StockfishInfoLine[], elapsedMs?: number): void {
-  recordUciOutput(engineId, engineName, 'Berserk', fen, move, lines, elapsedMs);
-}
-
-function recordPlentyChessOutput(engineId: string, engineName: string, fen: string, move: string | null, lines: StockfishInfoLine[], elapsedMs?: number): void {
-  recordUciOutput(engineId, engineName, 'PlentyChess', fen, move, lines, elapsedMs);
-}
-
-function recordStormphraxOutput(engineId: string, engineName: string, fen: string, move: string | null, lines: StockfishInfoLine[], elapsedMs?: number): void {
-  recordUciOutput(engineId, engineName, 'Stormphrax', fen, move, lines, elapsedMs);
-}
-
 function recordEngineThinking(engine: Pick<ArenaEngine, 'id' | 'name'>): void {
   thinkingEngineIds.add(engine.id);
   thinkingSince.set(engine.id, performance.now());
@@ -2972,15 +2951,15 @@ function buildEngines() {
     };
   const sf =
     (engineId: string, row: EngineRow, kind: 'lite' | 'full'): ArenaEngine['move'] =>
-    async (positions, signal) => {
+    async (_positions, signal, tree) => {
       const engine = stockfishEngineFor(kind);
       const lease = await resourceBroker.acquire({ engineId: `sf-${kind}`, signal });
       try {
         const threads = stockfishThreadsGranted(lease.threads);
         if (arenaBudgetMode() === 'movetime') engine.setOptions({ depth: undefined, movetimeMs: arenaMovetimeMs(), threads });
         else engine.setOptions({ depth: row.strength, movetimeMs: undefined, threads });
-        const fen = boardToFen(positions[positions.length - 1]);
-        const history = uciGameHistory(positions);
+        const fen = tree.current.fen;
+        const history = treeUciHistory(tree);
         const started = performance.now();
         const move = await engine.bestMove(history.fen, signal, { moves: history.moves });
         const elapsedMs = performance.now() - started;
@@ -2997,74 +2976,22 @@ function buildEngines() {
         lease.release();
       }
     };
-  const recklessMove =
-    (engineId: string, row: EngineRow, engine: RecklessEngine): ArenaEngine['move'] =>
-    async (positions, signal) => {
-      if (arenaBudgetMode() === 'movetime') engine.setOptions({ depth: undefined, movetimeMs: arenaMovetimeMs() });
-      else engine.setOptions({ depth: row.strength, movetimeMs: undefined });
-      const fen = boardToFen(positions[positions.length - 1]);
-      const history = uciGameHistory(positions);
+  const portedMove =
+    (name: string, render: () => void, singleThread = false) =>
+    (engineId: string, row: EngineRow, engine: BrowserUciEngine): ArenaEngine['move'] =>
+    async (_positions, signal, tree) => {
+      const timed = arenaBudgetMode() === 'movetime';
+      engine.setOptions({
+        depth: timed ? undefined : row.strength,
+        movetimeMs: timed ? arenaMovetimeMs() : undefined,
+        ...(singleThread ? { threads: 1 } : {}),
+      });
+      const fen = tree.current.fen;
+      const history = treeUciHistory(tree);
       const started = performance.now();
       const move = await engine.bestMove(history.fen, signal, { moves: history.moves });
-      const elapsedMs = performance.now() - started;
-      recordRecklessOutput(engineId, engines.get(engineId)?.name ?? 'Reckless', fen, move, engine.lastInfo(), elapsedMs);
-      renderRecklessRuntimeInfo();
-      return move;
-    };
-  const viridithasMove =
-    (engineId: string, row: EngineRow, engine: ViridithasEngine): ArenaEngine['move'] =>
-    async (positions, signal) => {
-      if (arenaBudgetMode() === 'movetime') engine.setOptions({ depth: undefined, movetimeMs: arenaMovetimeMs() });
-      else engine.setOptions({ depth: row.strength, movetimeMs: undefined });
-      const fen = boardToFen(positions[positions.length - 1]);
-      const history = uciGameHistory(positions);
-      const started = performance.now();
-      const move = await engine.bestMove(history.fen, signal, { moves: history.moves });
-      const elapsedMs = performance.now() - started;
-      recordViridithasOutput(engineId, engines.get(engineId)?.name ?? 'Viridithas', fen, move, engine.lastInfo(), elapsedMs);
-      renderViridithasRuntimeInfo();
-      return move;
-    };
-  const berserkMove =
-    (engineId: string, row: EngineRow, engine: BerserkEngine): ArenaEngine['move'] =>
-    async (positions, signal) => {
-      if (arenaBudgetMode() === 'movetime') engine.setOptions({ depth: undefined, movetimeMs: arenaMovetimeMs(), threads: 1 });
-      else engine.setOptions({ depth: row.strength, movetimeMs: undefined, threads: 1 });
-      const fen = boardToFen(positions[positions.length - 1]);
-      const history = uciGameHistory(positions);
-      const started = performance.now();
-      const move = await engine.bestMove(history.fen, signal, { moves: history.moves });
-      const elapsedMs = performance.now() - started;
-      recordBerserkOutput(engineId, engines.get(engineId)?.name ?? 'Berserk', fen, move, engine.lastInfo(), elapsedMs);
-      renderBerserkRuntimeInfo();
-      return move;
-    };
-  const plentyChessMove =
-    (engineId: string, row: EngineRow, engine: PlentyChessEngine): ArenaEngine['move'] =>
-    async (positions, signal) => {
-      if (arenaBudgetMode() === 'movetime') engine.setOptions({ depth: undefined, movetimeMs: arenaMovetimeMs(), threads: 1 });
-      else engine.setOptions({ depth: row.strength, movetimeMs: undefined, threads: 1 });
-      const fen = boardToFen(positions[positions.length - 1]);
-      const history = uciGameHistory(positions);
-      const started = performance.now();
-      const move = await engine.bestMove(history.fen, signal, { moves: history.moves });
-      const elapsedMs = performance.now() - started;
-      recordPlentyChessOutput(engineId, engines.get(engineId)?.name ?? 'PlentyChess', fen, move, engine.lastInfo(), elapsedMs);
-      renderPlentyChessRuntimeInfo();
-      return move;
-    };
-  const stormphraxMove =
-    (engineId: string, row: EngineRow, engine: StormphraxEngine): ArenaEngine['move'] =>
-    async (positions, signal) => {
-      if (arenaBudgetMode() === 'movetime') engine.setOptions({ depth: undefined, movetimeMs: arenaMovetimeMs(), threads: 1 });
-      else engine.setOptions({ depth: row.strength, movetimeMs: undefined, threads: 1 });
-      const fen = boardToFen(positions[positions.length - 1]);
-      const history = uciGameHistory(positions);
-      const started = performance.now();
-      const move = await engine.bestMove(history.fen, signal, { moves: history.moves });
-      const elapsedMs = performance.now() - started;
-      recordStormphraxOutput(engineId, engines.get(engineId)?.name ?? 'Stormphrax', fen, move, engine.lastInfo(), elapsedMs);
-      renderStormphraxRuntimeInfo();
+      recordUciOutput(engineId, engines.get(engineId)?.name ?? name, name, fen, move, engine.lastInfo(), performance.now() - started);
+      render();
       return move;
     };
   const lc0SearchWarmup = (engineId: string) => async (signal: AbortSignal) => {
@@ -3213,11 +3140,11 @@ function buildEngines() {
         });
         continue;
       }
-      bindCpuSeat(id, name, row, getRecklessFor, recklessMove, recklessWarmup);
+      bindCpuSeat(id, name, row, getRecklessFor, portedMove('Reckless', renderRecklessRuntimeInfo), recklessWarmup);
     } else if (row.family === 'viridithas') {
-      bindCpuSeat(id, name, row, getViridithasFor, viridithasMove, viridithasWarmup);
+      bindCpuSeat(id, name, row, getViridithasFor, portedMove('Viridithas', renderViridithasRuntimeInfo), viridithasWarmup);
     } else if (row.family === 'berserk') {
-      bindCpuSeat(id, name, row, getBerserkFor, berserkMove, berserkWarmup);
+      bindCpuSeat(id, name, row, getBerserkFor, portedMove('Berserk', renderBerserkRuntimeInfo, true), berserkWarmup);
     } else if (row.family === 'plentychess') {
       const variant = plentyChessVariantForKey(row.variant);
       const unsupportedReason = plentyChessVariantUnsupportedReason(variant);
@@ -3231,7 +3158,7 @@ function buildEngines() {
         });
         continue;
       }
-      bindCpuSeat(id, name, row, getPlentyChessFor, plentyChessMove, plentyChessWarmup);
+      bindCpuSeat(id, name, row, getPlentyChessFor, portedMove('PlentyChess', renderPlentyChessRuntimeInfo, true), plentyChessWarmup);
     } else {
       const variant = stormphraxVariantForKey(row.variant);
       const unsupportedReason = stormphraxVariantUnsupportedReason(variant);
@@ -3245,7 +3172,7 @@ function buildEngines() {
         });
         continue;
       }
-      bindCpuSeat(id, name, row, getStormphraxFor, stormphraxMove, stormphraxWarmup);
+      bindCpuSeat(id, name, row, getStormphraxFor, portedMove('Stormphrax', renderStormphraxRuntimeInfo, true), stormphraxWarmup);
     }
   }
   renderRecklessRuntimeInfo();
@@ -3697,7 +3624,7 @@ async function playArenaGame(
     let uci: string | null;
     const moveStarted = performance.now();
     try {
-      uci = await engine.move(historyBoards, signal);
+      uci = await engine.move(historyBoards, signal, tree);
     } catch (error) {
       clearArenaSearchProgress(engine.id);
       if (isAbortError(error)) return { result: '1/2-1/2', reason: 'cancelled', tree };
@@ -3714,7 +3641,7 @@ async function playArenaGame(
     noteLc0MoveForReplyProbe(engine, move, board);
     historyBoards.push(board);
     lastUci = moveToUci(move);
-    const node = tree.addUci(lastUci);
+    const node = tree.addMove(move);
     liveTrail?.entries.push({ fen: boardToFen(board), uci: lastUci, san: node?.san ?? null });
     renderBoard();
     await arenaMoveDelay(delay, signal, document);

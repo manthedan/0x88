@@ -3,9 +3,8 @@ import { moveToUci } from '../chess/moveCodec.ts';
 import { legalMoves, makeMove } from '../chess/movegen.ts';
 import type { BrowserUciEngine } from './browserUciEngine.ts';
 import { type GameResultCode, gameOutcome } from './engineBattle.ts';
-import type { GameTree } from './gameTree.ts';
+import { type GameTree, treeUciHistory } from './gameTree.ts';
 import type { EngineResourceBroker } from './resourceBroker.ts';
-import { uciGameHistory } from './uciGameHistory.ts';
 
 export interface CpuArenaSeat {
   /** Game- and seat-namespaced broker/telemetry identity. */
@@ -99,7 +98,7 @@ export async function playCpuArenaGame(options: {
       try {
         options.beforeMove?.(seat);
         const started = performance.now();
-        const history = uciGameHistory(positions);
+        const history = treeUciHistory(tree);
         uci = await seat.engine.bestMove(history.fen, signal, { moves: history.moves });
         if (signal.aborted) return cancelled();
         options.afterMove?.(seat, fen, uci, performance.now() - started);
@@ -111,7 +110,7 @@ export async function playCpuArenaGame(options: {
       priorFens.push(fen);
       board = makeMove(board, move);
       positions.push(board);
-      tree.addUci(uci!);
+      tree.addMove(move);
       options.position?.({ tree, positions, lastUci: uci, ply: ply + 1 });
       await options.delay?.();
     }

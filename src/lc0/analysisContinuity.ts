@@ -1,16 +1,7 @@
-import { moveToUci } from '../chess/moveCodec.ts';
 import type { BrowserUciEngine } from './browserUciEngine.ts';
-import type { GameNode, GameTree } from './gameTree.ts';
+import type { GameTree } from './gameTree.ts';
 
-export function analysisGamePosition(tree: GameTree, node: GameNode = tree.current): { fen: string; moves: string[] } {
-  return {
-    fen: tree.root.fen,
-    moves: tree
-      .lineTo(node)
-      .slice(1)
-      .map((entry) => moveToUci(entry.move!)),
-  };
-}
+export { treeUciHistory as analysisGamePosition } from './gameTree.ts';
 
 /** Surface-owned continuity; recreated adapters and replaced games always reset. */
 export class AnalysisCpuSessions {

@@ -158,3 +158,14 @@ export class GameTree {
     return false;
   }
 }
+
+/** Preserve the selected path, including the opening and custom root. */
+export function treeUciHistory(tree: GameTree, node: GameNode = tree.current): { fen: string; moves: string[] } {
+  return {
+    fen: tree.root.fen,
+    moves: tree
+      .lineTo(node)
+      .slice(1)
+      .map((entry) => moveToUci(entry.move!)),
+  };
+}

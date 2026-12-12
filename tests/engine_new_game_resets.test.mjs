@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { test } from 'node:test';
+import { moveToUci } from '../src/chess/moveCodec.ts';
 import { PendingCpuNewGames } from '../src/lc0/cpuEngineResidency.ts';
 import { createPlayEngines } from '../src/lc0/play/playEngines.ts';
 import { RecklessEngine } from '../src/lc0/recklessEngine.ts';
@@ -80,7 +81,7 @@ test('Play marks resident engines at every game start and resets each before its
   let option = sf;
   const play = new Function(
     'deps',
-    `const { ${['engines', 'ctxSelectedEngine', 'ctxStrengthFor', 'SF_LEVELS', 'uciGameHistory', 'replayPlayPosition', 'startFenFor', 'parseFen']} } = deps;
+    `const { ${['engines', 'ctxSelectedEngine', 'ctxStrengthFor', 'SF_LEVELS', 'moveToUci', 'replayPlayPosition', 'startFenFor', 'parseFen']} } = deps;
     ${extracted('../src/lc0/playBrowser.ts', 'async function ctxRequestEngineMove(', 'async function ctxVerifySelectedEngineReady(')}
     ${extracted('../src/lc0/playBrowser.ts', 'function ctxResetStartPosition(', '/** Restored preferences')}
     return { move: ctxRequestEngineMove, resetStart: ctxResetStartPosition };`,
@@ -89,12 +90,12 @@ test('Play marks resident engines at every game start and resets each before its
     ctxSelectedEngine: () => option,
     ctxStrengthFor: () => 1,
     SF_LEVELS: [{ skill: 0 }],
-    uciGameHistory: () => ({ fen: 'fen', moves: [] }),
+    moveToUci,
     replayPlayPosition: () => ({}),
     startFenFor: () => 'fen',
     parseFen: (fen) => ({ fen }),
   });
-  const ctx = { opponent: { active: { level: 0 } }, positions: [], practicePosition: null, humanColor: 'w', engineUi };
+  const ctx = { opponent: { active: { level: 0 } }, startFen: 'fen', moves: [], positions: [], practicePosition: null, humanColor: 'w', engineUi };
   const move = (next) => {
     option = next;
     return play.move(ctx, new AbortController().signal);

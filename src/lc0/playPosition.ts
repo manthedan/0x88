@@ -1,8 +1,8 @@
 import type { BoardState } from '../chess/board.ts';
-import { type Move, moveToUci } from '../chess/moveCodec.ts';
+import type { Move } from '../chess/moveCodec.ts';
 import { gameTreeToPgn } from '../chess/pgn.ts';
 import { gameOutcome } from './engineBattle.ts';
-import { GameTree } from './gameTree.ts';
+import { GameTree, treeUciHistory } from './gameTree.ts';
 
 /** Only the selected path, never Analysis's other branches or future moves. */
 export interface PlayPosition {
@@ -19,13 +19,8 @@ export interface ReplayedPlayPosition {
 }
 
 export function playPositionFromTree(tree: GameTree): PlayPosition {
-  return {
-    startFen: tree.root.fen,
-    moves: tree
-      .lineTo()
-      .slice(1)
-      .map((node) => moveToUci(node.move!)),
-  };
+  const { fen, moves } = treeUciHistory(tree);
+  return { startFen: fen, moves };
 }
 
 /** Validate untrusted roots and replay every move, retaining neural/repetition history. */

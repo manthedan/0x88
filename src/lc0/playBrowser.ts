@@ -87,7 +87,6 @@ import { committedPlayOpponent, type PlayOpponentState, transitionPlayOpponent }
 import { type PlayPosition, playGameToPgn, playMoveLabel, playMoveRows, playTakebackPly, replayPlayPosition } from './playPosition.ts';
 import { DEFAULT_PLAY_PREFERENCES, loadPlayPreferences, type PlayPreferences, type PreferenceStorage, savePlayPreferences } from './playPreferences.ts';
 import { defaultStormphraxVariantKey, stormphraxVariantByKey, stormphraxVariantUnsupportedReason } from './stormphraxVariants.ts';
-import { uciGameHistory } from './uciGameHistory.ts';
 import { createWakeLockManager } from './wakeLock.ts';
 import { createWorkspaceAutosave, decodePlaySnapshot, readWorkspace } from './workspaceAutosave.ts';
 
@@ -718,10 +717,7 @@ async function ctxRequestEngineMove(ctx: PlayContext, signal: AbortSignal): Prom
   } else {
     engine.setOptions({ depth, movetimeMs: undefined });
   }
-  // ctx.positions runs from the game's start to ctx.board; sending it as moves
-  // lets the engine see repetitions and the 50-move clock.
-  const history = uciGameHistory(ctx.positions);
-  return engine.bestMove(history.fen, signal, { moves: history.moves });
+  return engine.bestMove(ctx.startFen, signal, { moves: ctx.moves.map(moveToUci) });
 }
 async function ctxVerifySelectedEngineReady(ctx: PlayContext): Promise<void> {
   if (ctx.disposed || ctx.board.turn !== ctx.humanColor || ctx.restoredDownloadConsent) return;

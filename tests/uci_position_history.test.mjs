@@ -224,3 +224,29 @@ test('Berserk re-roots a position command longer than its 8191-byte input buffer
   assert.deepEqual(berserkPositions, [`position fen ${beforePawn} moves ${tail.join(' ')}`]);
   assert.deepEqual(stormphraxPositions, [`position fen ${START_FEN} moves ${moves.join(' ')}`], 'engines without a buffer limit get the whole game');
 });
+
+test('the selected tree path and Play handoff match reconstructed UCI positions at each opening and branch', async () => {
+  const { BUILTIN_ARENA_OPENINGS } = await import('../src/lc0/arenaOpenings.ts');
+  const { GameTree, treeUciHistory } = await import('../src/lc0/gameTree.ts');
+  const { playPositionFromTree } = await import('../src/lc0/playPosition.ts');
+  const { legalMoves } = await import('../src/chess/movegen.ts');
+  for (const { moves, startFen } of [
+    ...BUILTIN_ARENA_OPENINGS,
+    { startFen: '4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 15', moves: ['e5d6'] },
+    { startFen: '4k3/8/8/8/8/8/1p6/4K3 b - - 0 42', moves: ['b2b1n'] },
+    { startFen: 'r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1', moves: ['e1g1', 'e8c8'] },
+  ]) {
+    const tree = new GameTree(startFen);
+    for (const uci of moves) assert.ok(tree.addUci(uci));
+    for (const node of tree.lineTo()) {
+      tree.goTo(node);
+      for (const move of legalMoves(tree.currentBoard())) {
+        tree.addMove(move);
+        const old = uciGameHistory(tree.historyBoards());
+        assert.deepEqual(treeUciHistory(tree), old);
+        assert.deepEqual(playPositionFromTree(tree), { startFen: old.fen, moves: old.moves });
+        tree.goTo(node);
+      }
+    }
+  }
+});
