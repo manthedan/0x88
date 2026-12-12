@@ -130,7 +130,7 @@ export function transitionAnalysis(previous: AnalysisRunState, event: AnalysisEv
     const execution = state.execution;
     if (execution.tag === 'scheduled') effects.push({ type: 'clearTimer', ticket: execution.ticket });
     const operationId = analysisOperationId(execution);
-    if (operationId !== null) effects.push({ type: 'cancel', operationId });
+    if (operationId !== null && execution.tag !== 'cancelling') effects.push({ type: 'cancel', operationId });
     state = { ...state, execution: { tag: 'idle' } };
   };
   const advance = () => {
