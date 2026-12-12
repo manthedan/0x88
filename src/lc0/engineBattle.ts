@@ -1,6 +1,8 @@
-import type { BoardState } from '../chess/board.ts';
-import { automaticDrawReason } from '../chess/drawRules.ts';
+import { type BoardState, boardToFen } from '../chess/board.ts';
+import { insufficientMaterial } from '../chess/drawRules.ts';
 import { inCheck, legalMoves } from '../chess/movegen.ts';
+
+import { legalPositionKey } from '../chess/positionKey.ts';
 
 export type GameResultCode = '1-0' | '0-1' | '1/2-1/2';
 
@@ -22,7 +24,17 @@ function terminalResult(board: BoardState): { result: GameResultCode; reason: st
 export function gameOutcome(board: BoardState, priorFens: string[] = []): { result: GameResultCode; reason: string } | null {
   const terminal = terminalResult(board);
   if (terminal) return terminal;
-  const drawReason = automaticDrawReason(board, priorFens);
-  if (drawReason) return { result: '1/2-1/2', reason: drawReason };
-  return null;
+  const draw = '1/2-1/2';
+  if (board.halfmove >= 100) return { result: draw, reason: 'fiftyMove' };
+  // A pinned pawn cannot exercise en passant. Match the book and Play rules,
+  // even at a custom game root where neural history keeps the raw EP field.
+  if (priorFens.length >= 2) {
+    const key = legalPositionKey(boardToFen(board));
+    const placement = key.split(' ', 1)[0] + ' ';
+    let prior = 0;
+    for (const fen of priorFens) {
+      if (fen.startsWith(placement) && legalPositionKey(fen) === key && ++prior === 2) return { result: draw, reason: 'threefold' };
+    }
+  }
+  return insufficientMaterial(board) ? { result: draw, reason: 'insufficientMaterial' } : null;
 }

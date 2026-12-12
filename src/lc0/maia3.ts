@@ -208,9 +208,11 @@ function legalPolicyFromLogits(
   temperature: number,
 ): Maia3MovePolicyEntry[] {
   if (!legal.length) return [];
-  const probabilities = softmax(legal.map((entry) => Number(logits[entry.index] ?? -Infinity) / temperature));
+  if (logits.length !== MAIA3_POLICY_SIZE || legal.some(({ index }) => !Number.isFinite(logits[index])))
+    throw new Error('Maia3 returned an invalid move policy.');
+  const probabilities = softmax(legal.map((entry) => logits[entry.index] / temperature));
   return legal
-    .map((entry, i) => ({ uci: entry.uci, prior: probabilities[i], logit: Number(logits[entry.index] ?? -Infinity), index: entry.index }))
+    .map((entry, i) => ({ uci: entry.uci, prior: probabilities[i], logit: logits[entry.index], index: entry.index }))
     .sort((a, b) => b.prior - a.prior);
 }
 
@@ -658,4 +660,5 @@ export const maia3InternalsForTests = {
   mirrorUciRanks,
   verticalMirrorSquare,
   legalMaia3Moves,
+  legalPolicyFromLogits,
 };

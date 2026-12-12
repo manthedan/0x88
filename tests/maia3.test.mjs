@@ -104,3 +104,25 @@ test('Maia3 choice helper supports argmax and top-p sampling pool', () => {
     assert.equal(chooseFromMaia3Policy(policy, { style: 'sample', topP: 0.5 }), 'e2e4');
   }
 });
+
+test('9c2520b: bad legal policy logits must never turn into a random move or uniform hint', () => {
+  const { legalMaia3Moves, legalPolicyFromLogits } = maia3InternalsForTests;
+  for (const fen of ['7k/1P6/8/8/8/8/8/7K w - - 0 1', '7k/8/8/8/8/8/1p6/7K b - - 0 1']) {
+    const legal = legalMaia3Moves(parseFen(fen));
+    for (const temperature of [0.01, 1, 5]) {
+      const logits = new Float32Array(4352);
+      logits[0] = NaN; // unused outputs may be masked
+      const valid = legalPolicyFromLogits(legal, logits, temperature);
+      assert.equal(valid.length, legal.length);
+      assert.ok(valid.every((m) => m.prior === 1 / legal.length));
+      for (const entry of legal) {
+        for (const invalid of [NaN, Infinity, -Infinity]) {
+          logits[entry.index] = invalid;
+          assert.throws(() => legalPolicyFromLogits(legal, logits, temperature), /policy/);
+        }
+        logits[entry.index] = 0;
+      }
+      assert.throws(() => legalPolicyFromLogits(legal, logits.subarray(0, 64), temperature), /policy/);
+    }
+  }
+});
