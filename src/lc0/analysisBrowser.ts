@@ -29,7 +29,7 @@ import {
   cpuAnalysisTimeoutMs,
   createAnalysisEngines,
 } from './analysis/analysisEngines.ts';
-import { cachedAnalysisSelection, cachedReviewPosition } from './analysisCache.ts';
+import { cachedAnalysisSelection, cachedReviewPosition, reviewTopLine } from './analysisCache.ts';
 import { analysisGamePosition } from './analysisContinuity.ts';
 import { mountAnalysisDisclosure, mountPositionTools } from './analysisDisclosure.ts';
 import {
@@ -54,8 +54,25 @@ import { withEngineTimeout } from './engineTimeout.ts';
 import { evalDetailsMarkup, evalEngineTag, evalMarkerMarkup } from './evalBarPresentation.ts';
 import { compactEvalSpread, compareEvals, evalPercent } from './evalCompare.ts';
 import { fetchGameHistoryPgn, type ImportColor, type ImportSite } from './gameImport.ts';
-import { adjacentCriticalPly, annotatedPgn, type GameReview, type ReviewPosition, reviewGame, reviewTerminals, terminalReviewPosition } from './gameReview.ts';
-import { REVIEW_CLASS_GLYPH, REVIEW_CLASS_LABEL, reviewChartSvg, reviewMoveLabel, reviewPlyAtRatio, reviewSummaryHtml } from './gameReviewPresentation.ts';
+import {
+  adjacentCriticalPly,
+  annotatedPgn,
+  type GameReview,
+  GameReviewProgress,
+  type ReviewedMove,
+  type ReviewPosition,
+  reviewTerminals,
+  terminalReviewPosition,
+} from './gameReview.ts';
+import {
+  REVIEW_CLASS_GLYPH,
+  REVIEW_CLASS_LABEL,
+  reviewChartSvg,
+  reviewLossLabel,
+  reviewMoveLabel,
+  reviewPlyAtRatio,
+  reviewSummaryHtml,
+} from './gameReviewPresentation.ts';
 import { type GameNode, GameTree } from './gameTree.ts';
 import { LatestOnlyTask } from './latestOnlyTask.ts';
 import { importLocalPgn, importStoredPgn, MAX_BACKUP_BYTES, MAX_PGN_BYTES } from './localPgnImport.ts';
@@ -131,7 +148,7 @@ import {
   sharedArrowMarkerSvg,
   sharedMarkerPosition,
 } from './analysisPresentation.ts';
-import { createPvPreview, insertPvPrefix, type PvPreview } from './analysisPv.ts';
+import { createPvPreview, createReviewComparison, insertPvPrefix, type PvPreview, type ReviewComparison } from './analysisPv.ts';
 import { analysisRunBroker, analysisRunRowKey, captureAnalysisRun, reviewKeySequence } from './analysisRunSnapshot.ts';
 import {
   type AnalysisEffect,
@@ -579,7 +596,8 @@ let analysisBackendGeneration = 0;
 
 let ground: Ground | null = null;
 let pvGround: Ground | null = null;
-let pvPreview: { root: GameNode; line: PvPreview; step: number; focusKey: string } | null = null;
+type ReviewExample = ReviewComparison & { move: ReviewedMove };
+let pvPreview: { root: GameNode; line: PvPreview; step: number; focusKey: string; comparison?: ReviewExample } | null = null;
 let keyboardBoard: ReturnType<typeof createAnalysisKeyboardBoard> | null = null;
 let mountAbort = new AbortController();
 let analysisMountedCallbackCache = new WeakMap<() => void, () => void>();
@@ -614,6 +632,7 @@ const criticalAnalysisRefresh = new CriticalAnalysisRefresh();
 let criticalDeferredMaia = false;
 let reviewAbort: AbortController | null = null;
 let lastReview: GameReview | null = null;
+const reviewComparisons = new Map<number, ReviewExample>();
 let lastReviewNodes: GameNode[] = [];
 let lastReviewSignature = '';
 let reviewRunSignature = '';
@@ -3002,6 +3021,13 @@ function reviewSignature(nodes = mainlineNodes()): string {
   return nodes.map((node) => `${node.fen}\u0000${node.move ? moveToUci(node.move) : ''}`).join('\u0001');
 }
 
+function clearReviewMoments(): void {
+  if (pvPreview?.comparison) closePvPreview();
+  reviewComparisons.clear();
+  el('reviewMoments').hidden = true;
+  el('reviewCritical').replaceChildren();
+}
+
 function clearReviewState(message?: string): void {
   if (retry) exitMistakeRetry();
   lastReviewReviewer = null;
@@ -3013,8 +3039,8 @@ function clearReviewState(message?: string): void {
   el('reviewSummary').innerHTML = '';
   el('reviewChart').hidden = true;
   el('reviewChart').innerHTML = '';
-  el('reviewCritical').hidden = true;
-  el('reviewCritical').innerHTML = '';
+  clearReviewMoments();
+  el('reviewExportArea').hidden = true;
   el('reviewResults').hidden = true;
   el('reviewCopyPgn').hidden = true;
   el('reviewDownloadPgn').hidden = true;
@@ -3030,6 +3056,7 @@ function stopGameReview(message = 'Review cancelled. Completed positions are cac
   void dispatchAnalysis({ type: 'MODE_EXIT', mode: 'review' });
   reviewRunSignature = '';
   controller.abort();
+  clearReviewMoments();
   el('reviewGame').toggleAttribute('disabled', false);
   el('reviewStop').toggleAttribute('disabled', true);
   el('reviewProgress').hidden = true;
@@ -3114,22 +3141,46 @@ function cpuEngineChoice(row: EngineRow): ReviewEngineChoice {
   throw new Error('Unsupported reviewer.');
 }
 
-function renderReview(review: GameReview, nodes: GameNode[]): void {
+function renderReviewMoments(moves: readonly ReviewedMove[], nodes: GameNode[]): void {
+  const critical = el('reviewCritical');
+  const focused = document.activeElement;
+  const focusKey = focused instanceof HTMLElement && critical.contains(focused) ? focused.dataset.focusKey : undefined;
+  el('reviewMoments').hidden = false;
+  el('reviewMomentsTitle').textContent = 'Key moments so far';
+  el('reviewMomentNav').hidden = true;
+  el('reviewMomentsEmpty').hidden = true;
+  critical.hidden = false;
+  critical.innerHTML = moves
+    .map((move) => {
+      const node = nodes[move.ply];
+      const label = htmlEscape(reviewMoveLabel(nodes[0].fen, move));
+      const why = reviewComparisons.has(move.ply)
+        ? `<button type="button" data-why="${move.ply}" data-focus-key="why-${move.ply}" aria-haspopup="dialog" aria-controls="pvPreview" aria-label="Why did ${label} lose ground?">Why?</button>`
+        : '';
+      return (
+        `<li><button type="button" data-node="${node.id}" data-ply="${move.ply}" data-focus-key="move-${move.ply}"><strong>${label}</strong>` +
+        `<span class="review-badge ${move.class}">${REVIEW_CLASS_LABEL[move.class]}</span><span class="review-loss">−${Math.round(move.moverLoss * 100)} pp</span></button>${why}</li>`
+      );
+    })
+    .join('');
+  if (focusKey) focusReviewMoment(focusKey);
+}
+
+function focusReviewMoment(key: string): void {
+  const list = el('reviewCritical');
+  (list.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`) ?? list.querySelector('button'))?.focus();
+}
+
+function renderReview(review: GameReview): void {
   el('reviewSummary').hidden = false;
   el('reviewSummary').innerHTML = reviewSummaryHtml(review);
   el('reviewResults').hidden = false;
   el('reviewChart').hidden = false;
-  const critical = el('reviewCritical');
-  critical.hidden = review.criticalMoves.length === 0;
-  critical.innerHTML = review.criticalMoves
-    .map((move) => {
-      const node = nodes[move.ply];
-      return (
-        `<li><button type="button" data-node="${node?.id ?? ''}" data-ply="${move.ply}"><strong>${htmlEscape(reviewMoveLabel(nodes[0].fen, move))}</strong>` +
-        `<span class="review-badge ${move.class}">${REVIEW_CLASS_LABEL[move.class]}</span><span class="review-loss">−${Math.round(move.moverLoss * 100)} pp</span></button></li>`
-      );
-    })
-    .join('');
+  el('reviewExportArea').hidden = false;
+  el('reviewMoments').hidden = false;
+  el('reviewMomentsTitle').textContent = 'Key moments';
+  el('reviewMomentNav').hidden = false;
+  el('reviewCritical').hidden = !review.criticalMoves.length;
   el('reviewMomentsEmpty').hidden = review.criticalMoves.length > 0;
   criticalPanel?.sync();
   syncReviewNavigation();
@@ -3422,7 +3473,22 @@ async function runGameReview(): Promise<void> {
   el('reviewStop').toggleAttribute('disabled', false);
   el('reviewCopyPgn').hidden = true;
   try {
-    const positions: ReviewPosition[] = [];
+    const moves = nodes.slice(1).map((node) => ({ san: node.san ?? '?', uci: node.move ? moveToUci(node.move) : '' }));
+    const scores = new GameReviewProgress(moves, parseFen(nodes[0].fen).turn);
+    let previousPv: readonly string[] = [];
+    const record = (position: ReviewPosition, lines?: AnalysisLine[]) => {
+      const pv = reviewTopLine(lines)?.pvUci ?? [];
+      const moment = scores.add(position);
+      if (moment) {
+        const comparison = createReviewComparison(nodes[moment.ply - 1].fen, moment.uci, previousPv, pv);
+        if (comparison) reviewComparisons.set(moment.ply, { ...comparison, move: moment });
+        for (const ply of reviewComparisons.keys()) {
+          if (!scores.criticalMoves.some((move) => move.ply === ply)) reviewComparisons.delete(ply);
+        }
+        renderReviewMoments(scores.criticalMoves, nodes);
+      }
+      previousPv = pv;
+    };
     const terminalAt = reviewTerminals();
     let rootKey = '';
     let yieldAt = 0;
@@ -3443,13 +3509,14 @@ async function runGameReview(): Promise<void> {
       if (i === 0) rootKey = cacheKey;
       const terminal = terminalAt(board, legal);
       if (terminal) {
-        positions.push(terminal);
+        record(terminal);
         continue;
       }
-      const cached = cachedReviewPosition(engineLineCache.get(cacheKey), legal);
+      const cachedLines = engineLineCache.get(cacheKey);
+      const cached = cachedReviewPosition(cachedLines, legal);
       if (cached) {
         cacheHits += 1;
-        positions.push(cached);
+        record(cached, cachedLines);
         continue;
       }
       const lines = await engines.analyzeReviewPosition(reviewer, reviewTree, nodes[i], controller.signal);
@@ -3459,10 +3526,10 @@ async function runGameReview(): Promise<void> {
       const position = cachedReviewPosition(formatted, legal);
       if (!position) throw new Error(`No scored evaluation at position ${i + 1}. Try a different depth or reviewer.`);
       cacheEngineLines(cacheKey, formatted);
-      positions.push(position);
+      record(position, formatted);
     }
     if (reviewAbort !== controller) return;
-    if (controller.signal.aborted || positions.length !== nodes.length) {
+    if (controller.signal.aborted) {
       el('reviewStatus').textContent = 'Review stopped.';
       return;
     }
@@ -3470,8 +3537,7 @@ async function runGameReview(): Promise<void> {
       el('reviewStatus').textContent = 'Game or settings changed. Review the mainline again.';
       return;
     }
-    const moves = nodes.slice(1).map((node) => ({ san: node.san ?? '?', uci: node.move ? moveToUci(node.move) : '' }));
-    lastReview = reviewGame(positions, moves, parseFen(nodes[0].fen).turn);
+    lastReview = scores.finish();
     lastReviewNodes = nodes;
     lastReviewSignature = reviewSignature(nodes);
     lastReviewReviewer = { engine, row: { ...row }, label, depth };
@@ -3479,12 +3545,12 @@ async function runGameReview(): Promise<void> {
     selectEl('retrySide').value = retrySideFromTags(reviewMetadata.get(tree)?.tags ?? {}) ?? '';
     el('retryEntryStatus').textContent = '';
     el('reviewGraphSource').textContent = `${analysisEngineName(label)} · depth ${depth}`;
-    renderReview(lastReview, nodes);
+    renderReview(lastReview);
     el('reviewCopyPgn').hidden = false;
     el('reviewDownloadPgn').hidden = false;
     el('reviewStatus').textContent =
       `${label} · depth ${depth} · ${moves.length} ${moves.length === 1 ? 'move' : 'moves'} reviewed · ${cacheHits}/${nodes.length} positions cached.`;
-    if (matchMedia('(max-width: 767px)').matches) {
+    if (!pvPreview?.comparison && matchMedia('(max-width: 767px)').matches) {
       // Scroll only this tab, not the page: keep the board in place and bring the graph into view.
       const panel = el('reviewPanel');
       panel.scrollTop += el('reviewChart').getBoundingClientRect().top - panel.getBoundingClientRect().top - 26;
@@ -3496,6 +3562,7 @@ async function runGameReview(): Promise<void> {
   } finally {
     if (reviewAbort === controller) {
       reviewAbort = null;
+      if (!lastReview) clearReviewMoments();
       void dispatchAnalysis({ type: 'MODE_EXIT', mode: 'review' });
       reviewRunSignature = '';
       progress.hidden = true;
@@ -4709,7 +4776,8 @@ function closePvPreview(): void {
   // Reuse the read-only board until page teardown. Chessground 9's destroy()
   // does not disconnect its ResizeObserver, so recreating it per open leaks observers.
   (el('pvPreview') as HTMLDialogElement).close();
-  if (previous?.root === tree.current) {
+  if (previous?.comparison) focusReviewMoment(previous.focusKey);
+  else if (previous?.root === tree.current) {
     el('engineSummaries')
       .querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(previous.focusKey)}"]`)
       ?.focus({ preventScroll: true });
@@ -4754,21 +4822,63 @@ function openPvPreview(row: HTMLElement, trigger: HTMLElement): void {
   pvPreview = { root: tree.current, line, step: 0, focusKey: trigger.dataset.focusKey ?? '' };
   el('pvPreviewTitle').textContent = `${analysisEngineName(row.dataset.engine ?? '')} · Line ${row.dataset.pvRank}`;
   el('pvPreviewDetail').textContent = `${row.dataset.pvScore} (White’s view) · ${row.dataset.pvDetail}`;
+  el('pvComparison').hidden = true;
+  el('pvInsertActions').hidden = false;
+  showPvLine(line);
+}
+
+function openReviewComparison(trigger: HTMLElement): void {
+  if (retry) return;
+  const comparison = reviewComparisons.get(Number(trigger.dataset.why));
+  if (!comparison) return;
+  const { played, better } = comparison;
+  pvPreview = { root: tree.current, line: played, step: 0, focusKey: trigger.dataset.focusKey ?? '', comparison };
+  el('pvPreviewTitle').textContent = `Why ${played.steps[0].label}?`;
+  el('pvComparison').hidden = false;
+  el('pvInsertActions').hidden = true;
+  el('pvPlayed').textContent = `Played ${played.steps[0].san}`;
+  el('pvBetter').textContent = `Better ${better.steps[0].san}`;
+  selectReviewLine('played');
+}
+
+function selectReviewLine(which: keyof ReviewComparison): void {
+  if (!pvPreview?.comparison) return;
+  const line = pvPreview.comparison[which];
+  const [first, reply] = line.steps;
+  const { move } = pvPreview.comparison;
+  const player = move.side === 'w' ? 'White' : 'Black';
+  const opponent = player === 'White' ? 'Black' : 'White';
+  const replyText = reply ? `After ${first.san}, ${opponent} can play ${reply.san}.` : `${player} played ${first.san}.`;
+  el('pvPreviewDetail').textContent =
+    which === 'played'
+      ? `${replyText} ${reviewLossLabel(move)}`
+      : `The reviewer prefers ${first.san} for ${player}. ${reply ? `One possible reply is ${reply.san}.` : ''}`;
+  el('pvPlayed').setAttribute('aria-pressed', String(which === 'played'));
+  el('pvBetter').setAttribute('aria-pressed', String(which === 'better'));
+  pvPreview.line = line;
+  pvPreview.step = which === 'played' && reply ? 2 : 1;
+  showPvLine(line);
+}
+
+function showPvLine(line: PvPreview): void {
   el('pvPreviewNote').textContent = line.truncated
     ? 'The engine line ends at its last legal move. The remaining moves were ignored.'
-    : 'Preview only. The game and its analysis stay at the original position.';
+    : 'Preview only. Your game stays unchanged.';
   el('pvPreviewMoves').innerHTML = line.steps
     .map(
       (step, i) => `<button type="button" data-pv-step="${i + 1}" aria-label="${htmlEscape(`Preview after ${step.label}`)}">${htmlEscape(step.label)}</button>`,
     )
     .join('');
-  (el('pvPreview') as HTMLDialogElement).showModal();
+  const dialog = el('pvPreview') as HTMLDialogElement;
+  if (!dialog.open) dialog.showModal();
   renderPvPreview();
 }
 
 function wirePvPreview(): void {
   const dialog = el('pvPreview');
   el('closePvPreview').addEventListener('click', closePvPreview);
+  el('pvPlayed').addEventListener('click', () => selectReviewLine('played'));
+  el('pvBetter').addEventListener('click', () => selectReviewLine('better'));
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault();
     closePvPreview();
@@ -4794,7 +4904,7 @@ function wirePvPreview(): void {
     stepTo(key.key === 'Home' ? 0 : key.key === 'End' ? pvPreview.line.steps.length : pvPreview.step + (key.key === 'ArrowRight' ? 1 : -1));
   });
   const insert = (whole: boolean) => {
-    if (!pvPreview) return;
+    if (!pvPreview || pvPreview.comparison) return;
     const { root, line, step } = pvPreview;
     if (!whole && step === 0) return;
     const added = insertPvPrefix(
@@ -5475,6 +5585,8 @@ function wireEvents() {
     void copyReviewPgn();
   });
   el('reviewCritical').addEventListener('click', (event) => {
+    const why = (event.target as HTMLElement).closest<HTMLElement>('[data-why]');
+    if (why) return openReviewComparison(why);
     const target = (event.target as HTMLElement).closest('[data-node]');
     if (!target) return;
     const node = nodeIndex.get(Number(target.getAttribute('data-node')));
@@ -5676,6 +5788,7 @@ function disposeRuntimeResources(): void {
   reviewAbort?.abort();
   reviewAbort = null;
   if (reviewWasRunning) {
+    if (maybeEl('reviewMoments')) clearReviewMoments();
     void dispatchAnalysis({ type: 'MODE_EXIT', mode: 'review' });
     reviewRunSignature = '';
     const progress = maybeEl('reviewProgress');
@@ -5978,6 +6091,7 @@ function resetAnalysisPageState(): void {
   analysisTransitionLog = Object.freeze([]);
   reviewAbort?.abort();
   reviewAbort = null;
+  reviewComparisons.clear();
   lastReview = null;
   lastReviewNodes = [];
   lastReviewSignature = '';

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { START_FEN } from '../src/chess/board.ts';
-import { createPvPreview, insertPvPrefix } from '../src/lc0/analysisPv.ts';
+import { createPvPreview, createReviewComparison, insertPvPrefix } from '../src/lc0/analysisPv.ts';
 import { GameTree } from '../src/lc0/gameTree.ts';
 
 const pv = ['e2e4', 'e7e5', 'g1f3', 'b8c6'];
@@ -108,4 +108,34 @@ test('a changed root, equal-FEN replacement tree, or detached branch rejects sta
   tree.goTo(detached);
   assert.equal(insertPvPrefix(tree, detached, ['d7d5'], 1), null);
   assert.equal(detached.children.length, 0);
+});
+
+test('review comparison starts from the same pre-error board and freezes both legal lines', () => {
+  const game = new GameTree();
+  game.addUci('f2f3');
+  game.addUci('e7e5');
+  const before = ['e2e4', 'g8f6'];
+  const after = ['d8h4', 'a2a3'];
+  const { played, better } = createReviewComparison(game.current.fen, 'g2g4', before, after);
+  after.length = before.length = 0;
+  assert.equal(played.rootFen, better.rootFen);
+  assert.equal(played.rootFen, game.current.fen);
+  assert.deepEqual(
+    played.steps.map((step) => step.label),
+    ['2. g4', '2… Qh4#'],
+  );
+  assert.equal(played.truncated, true);
+  assert.deepEqual(
+    better.steps.map((step) => step.label),
+    ['2. e4', '2… Nf6'],
+  );
+  assert.equal(better.truncated, false);
+});
+
+test('review comparison omits illegal or missing alternatives and never invents a reply', () => {
+  for (const suggestion of [[], ['e2e4'], ['e7e5']]) assert.equal(createReviewComparison(START_FEN, 'e2e4', suggestion, ['e7e5']), undefined);
+  const result = createReviewComparison('7k/8/8/8/8/8/p7/7K b - - 0 23', 'a2a1n', ['a2a1q'], []);
+  assert.equal(result.played.steps[0].label, '23… a1=N');
+  assert.equal(result.played.steps.length, 1);
+  assert.equal(result.better.steps[0].label, '23… a1=Q+');
 });

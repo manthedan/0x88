@@ -655,7 +655,8 @@ onMount(() => {
     <h3 id="review-game">Review a game <a class="anchor-link" href="#review-game" aria-label="Link to this section">#</a></h3>
     <ol>
       <li>Load a PGN or play a line, then open <strong>Review</strong>, choose a CPU reviewer and depth, and press <strong>Review game</strong>. Stockfish Lite is the default; other selected CPU engines appear in the reviewer menu. You can cancel or navigate the board while it runs.</li>
-      <li>Click the advantage graph or focus it and use arrow keys to visit moves, with Home/End for the ends. The move list shows classifications; <strong>Previous</strong> and <strong>Next</strong> cycle through the five largest error losses.</li>
+      <li>As positions are scored, <strong>Key moments so far</strong> lists up to five of the largest losses. Choose <strong>Why?</strong> to see the reviewer’s reply to the played move. Switch between <strong>Played</strong> and <strong>Better</strong> and step through both lines on a separate board. They come from the review itself. Exploring them leaves your game untouched.</li>
+      <li>Once the review finishes, click the advantage graph or focus it and use arrow keys to visit moves, with Home/End for the ends. The move list shows classifications; <strong>Previous</strong> and <strong>Next</strong> cycle through the five largest error losses.</li>
     </ol>
     <p>Approximate accuracy averages estimated winning-chance loss per side, not the game score used by Lichess or Chess.com. Results depend on engine and depth, and changing the mainline clears them.</p>
   </div>

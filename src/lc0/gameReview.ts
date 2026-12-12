@@ -95,17 +95,48 @@ export function reviewGame(positions: readonly ReviewPosition[], moves: readonly
   if (positions.length !== moves.length + 1) {
     throw new Error(`review needs one position per move plus the final position (got ${positions.length} positions for ${moves.length} moves)`);
   }
-  if (positions.some((position) => !Number.isFinite(position.winWhite) || position.winWhite < 0 || position.winWhite > 1)) {
-    throw new Error('Review requires a finite score for every position.');
+  const progress = new GameReviewProgress(moves, startTurn);
+  for (const position of positions) progress.add(position);
+  return progress.finish();
+}
+
+/** Each adjacent pair of scores settles one move. Keep just the five largest
+ * losses in order during the search. Only a complete game has an accuracy. */
+export class GameReviewProgress {
+  private readonly moves: readonly ReviewInputMove[];
+  private readonly startTurn: 'w' | 'b';
+  private before?: ReviewPosition;
+  private readonly reviewed: ReviewedMove[] = [];
+  private readonly ranked: ReviewedMove[] = [];
+
+  constructor(moves: readonly ReviewInputMove[], startTurn: 'w' | 'b' = 'w') {
+    this.moves = moves;
+    this.startTurn = startTurn;
   }
-  const reviewed: ReviewedMove[] = moves.map((move, index) => {
+
+  get criticalMoves(): readonly ReviewedMove[] {
+    return this.ranked;
+  }
+
+  /** Returns the new key moment only when the displayed list changes. */
+  add(position: ReviewPosition): ReviewedMove | undefined {
+    if (!Number.isFinite(position.winWhite) || position.winWhite < 0 || position.winWhite > 1) {
+      throw new Error('Review requires a finite score for every position.');
+    }
+    const before = this.before;
+    this.before = position;
+    if (!before) return;
+    const index = this.reviewed.length;
+    const move = this.moves[index];
+    if (!move) throw new Error('Too many positions for review.');
+    const startTurn = this.startTurn;
     const side: 'w' | 'b' = index % 2 === 0 ? startTurn : startTurn === 'w' ? 'b' : 'w';
-    const winBefore = positions[index].winWhite;
-    const winAfter = positions[index + 1].winWhite;
+    const winBefore = before.winWhite;
+    const winAfter = position.winWhite;
     const moverLoss = Math.max(0, side === 'w' ? winBefore - winAfter : winAfter - winBefore);
-    const playedBest = positions[index].bestUci !== null && positions[index].bestUci === move.uci;
-    const forced = positions[index].legalMoves === 1;
-    return {
+    const playedBest = before.bestUci !== null && before.bestUci === move.uci;
+    const forced = before.legalMoves === 1;
+    const result: ReviewedMove = {
       ply: index + 1,
       side,
       san: move.san,
@@ -114,32 +145,39 @@ export function reviewGame(positions: readonly ReviewPosition[], moves: readonly
       winAfter,
       moverLoss,
       class: classifyMoverLoss(moverLoss, playedBest, forced),
-      bestUci: positions[index].bestUci,
-      ...(positions[index + 1].scoreCp === undefined ? {} : { scoreCpAfter: positions[index + 1].scoreCp }),
-      ...(positions[index + 1].mateIn === undefined ? {} : { mateInAfter: positions[index + 1].mateIn }),
+      bestUci: before.bestUci,
+      ...(position.scoreCp === undefined ? {} : { scoreCpAfter: position.scoreCp }),
+      ...(position.mateIn === undefined ? {} : { mateInAfter: position.mateIn }),
       accuracy: moveAccuracy(playedBest || forced ? 0 : moverLoss),
     };
-  });
 
-  const counts = { white: emptyCounts(), black: emptyCounts() };
-  const accSums = { w: 0, b: 0 };
-  const accCounts = { w: 0, b: 0 };
-  for (const move of reviewed) {
-    counts[move.side === 'w' ? 'white' : 'black'][move.class] += 1;
-    // Forced moves carry no information about the player; skip them in accuracy.
-    if (move.class === 'forced') continue;
-    accSums[move.side] += move.accuracy;
-    accCounts[move.side] += 1;
+    this.reviewed.push(result);
+    if (result.class !== 'inaccuracy' && result.class !== 'mistake' && result.class !== 'blunder') return;
+    this.ranked.push(result);
+    this.ranked.sort((a, b) => b.moverLoss - a.moverLoss || a.ply - b.ply);
+    if (this.ranked.length > 5 && this.ranked.pop() === result) return;
+    return result;
   }
-  const accuracy = {
-    white: accCounts.w ? Math.round((accSums.w / accCounts.w) * 10) / 10 : 100,
-    black: accCounts.b ? Math.round((accSums.b / accCounts.b) * 10) / 10 : 100,
-  };
-  const criticalMoves = reviewed
-    .filter((move) => move.class === 'inaccuracy' || move.class === 'mistake' || move.class === 'blunder')
-    .sort((a, b) => b.moverLoss - a.moverLoss)
-    .slice(0, 5);
-  return { moves: reviewed, accuracy, counts, criticalMoves };
+
+  finish(): GameReview {
+    if (!this.before || this.reviewed.length !== this.moves.length) throw new Error('Review is incomplete.');
+    const reviewed = this.reviewed;
+    const counts = { white: emptyCounts(), black: emptyCounts() };
+    const accSums = { w: 0, b: 0 };
+    const accCounts = { w: 0, b: 0 };
+    for (const move of reviewed) {
+      counts[move.side === 'w' ? 'white' : 'black'][move.class] += 1;
+      // Forced moves carry no information about the player; skip them in accuracy.
+      if (move.class === 'forced') continue;
+      accSums[move.side] += move.accuracy;
+      accCounts[move.side] += 1;
+    }
+    const accuracy = {
+      white: accCounts.w ? Math.round((accSums.w / accCounts.w) * 10) / 10 : 100,
+      black: accCounts.b ? Math.round((accSums.b / accCounts.b) * 10) / 10 : 100,
+    };
+    return { moves: reviewed, accuracy, counts, criticalMoves: this.ranked };
+  }
 }
 
 /** Plies of inaccuracies, mistakes and blunders, ranked by loss. */

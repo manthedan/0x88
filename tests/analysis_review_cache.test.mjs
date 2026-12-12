@@ -3,12 +3,14 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import ts from 'typescript';
 import { boardToFen, START_FEN } from '../src/chess/board.ts';
+import { moveToUci } from '../src/chess/moveCodec.ts';
 import { legalMoves } from '../src/chess/movegen.ts';
-import { analysisResultCacheKey, cachedAnalysisSelection, cachedReviewPosition } from '../src/lc0/analysisCache.ts';
+import { analysisResultCacheKey, cachedAnalysisSelection, cachedReviewPosition, reviewTopLine } from '../src/lc0/analysisCache.ts';
 import { evalBarWhitePercent, stockfishAnalysisLines } from '../src/lc0/analysisFormat.ts';
+import { createReviewComparison } from '../src/lc0/analysisPv.ts';
 import { analysisRunBroker, analysisRunRowKey, reviewKeySequence } from '../src/lc0/analysisRunSnapshot.ts';
 import { analysisOperationId, initialAnalysisRunState, transitionAnalysis } from '../src/lc0/analysisRunState.ts';
-import { reviewTerminals, terminalReviewPosition } from '../src/lc0/gameReview.ts';
+import { GameReviewProgress, reviewTerminals, terminalReviewPosition } from '../src/lc0/gameReview.ts';
 import { GameTree } from '../src/lc0/gameTree.ts';
 import { cancelHiddenTabWork, initialHiddenTabPause, transitionHiddenTab } from '../src/lc0/hiddenTabPause.ts';
 import { testAnalysisEngines } from './lib/analysis_engines.mjs';
@@ -97,10 +99,10 @@ function reviewHandoffPage() {
       state = next.state; effects.push(...next.effects);
       return Promise.resolve();
     };
-    const tree = new GameTree(); tree.addUci('e2e4');
+    const tree = new GameTree(); tree.addUci('e2e4'); tree.addUci('e7e5');
     const mainlineNodes = () => tree.lineTo();
     const reviewSignature = () => 'mainline';
-    let reviewAbort = null, reviewRunSignature = '', lastReview = null, lastReviewReviewer = null;
+    let pvPreview = null, reviewAbort = null, reviewRunSignature = '', lastReview = null, lastReviewReviewer = null;
     let lastReviewNodes = [], lastReviewSignature = '', retry = null, retryReviewer = null;
     let analysisAbort = null, hiddenTab = initialHiddenTabPause(false);
     let retryModeGeneration = 0, retryHumanGeneration = 0, orientation = 'white', arrowPreview = null;
@@ -129,14 +131,20 @@ function reviewHandoffPage() {
     const reviewEngineChoice = () => { if (failChoice) throw new Error('unsupported reviewer'); return reviewer; };
     const retryProblems = () => [{}];
     class MistakeRetry { cancel() {} }
-    const clearReviewState = () => {};
+    const { GameReviewProgress, createReviewComparison, reviewTopLine } = helpers;
+    const reviewComparisons = new Map();
+    let onMoments = () => {};
+    const renderReviewMoments = (moments) => onMoments(moments, reviewComparisons, lastReview);
+    const clearReviewMoments = () => reviewComparisons.clear();
+    const clearReviewState = clearReviewMoments;
     const engineAnalysisCacheKey = (_fen, _row, node) => node.id;
-    const engineLineCache = new Map(mainlineNodes().map((node) => [node.id, [{ multipv: 1, scoreCp: 20, pvUci: ['e2e4'] }]]));
+    const engineLineCache = new Map(mainlineNodes().map((node, i) => [node.id, [{
+      multipv: 1, scoreCp: [0, -300, -300][i], pvUci: [['d2d4', 'd7d5'], ['c7c5'], ['g1f3']][i]
+    }]]));
     const cachedReviewPosition = helpers.cachedReviewPosition;
     const parseFen = () => ({ turn: 'w' }), legalMoves = () => Array(20);
-    const reviewTerminals = () => () => null, moveToUci = () => 'e2e4';
+    const reviewTerminals = () => () => null, moveToUci = helpers.moveToUci;
     const analysisRunBroker = () => ({}), reviewKeySequence = () => { let i = 0; return () => i++; };
-    const reviewGame = () => ({ moves: [{ class: 'mistake', ply: 1 }] });
     const retrySideFromTags = () => 'w', reviewMetadata = new Map();
     const renderReview = () => {}, analysisEngineName = (label) => label;
     const matchMedia = () => ({ matches: false });
@@ -146,6 +154,7 @@ function reviewHandoffPage() {
     ${slice('async function runGameReview(', 'function reviewedPgn(')}
     ${slice('function applyHiddenTab(', 'function installHiddenTabPause(')}
     return {
+      watch: (fn) => { onMoments = fn; }, comparisons: reviewComparisons, result: () => lastReview,
       review: runGameReview, stopReview: stopGameReview, startRetry: startMistakeRetry, exitRetry: exitMistakeRetry,
       send: dispatchAnalysis, state: () => state, effects, el,
       hideWithWork: () => { hiddenTab = transitionHiddenTab(hiddenTab, true, ['analysis', 'maia']).state; },
@@ -162,10 +171,42 @@ function reviewHandoffPage() {
     initialHiddenTabPause,
     cancelHiddenTabWork,
     transitionHiddenTab,
+    moveToUci,
     cachedReviewPosition,
+    reviewTopLine,
+    GameReviewProgress,
+    createReviewComparison,
     testAnalysisEngines,
   });
 }
+
+test('live review pairs the cached suggestion and reply before completion and drops them on cancel', async () => {
+  const page = reviewHandoffPage();
+  let first;
+  page.watch((moments, comparisons, completed) => {
+    first = { move: moments[0], comparison: comparisons.get(1), completed, progress: page.el('reviewProgress').value };
+    page.stopReview();
+  });
+  await page.review();
+  assert.equal(first.completed, null);
+  assert.equal(first.progress, 1, 'visible as soon as the second position is scored');
+  assert.equal(first.move.class, 'blunder');
+  assert.deepEqual(
+    first.comparison.played.steps.map((step) => step.san),
+    ['e4', 'c5'],
+    'reviewer reply replaces the played e5',
+  );
+  assert.deepEqual(
+    first.comparison.better.steps.map((step) => step.san),
+    ['d4', 'd5'],
+  );
+  assert.equal(page.result(), null);
+  assert.equal(page.comparisons.size, 0);
+  page.watch(() => {});
+  await page.review();
+  assert.deepEqual(page.result().criticalMoves[0], first.move);
+  assert.deepEqual(page.comparisons.get(1), first.comparison);
+});
 
 for (const cancel of [false, true]) {
   test(`review ${cancel ? 'cancellation' : 'completion'} releases admission without draining reviewer maintenance`, async () => {

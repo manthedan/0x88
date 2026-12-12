@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { annotatedPgn, classifyMoverLoss, moveAccuracy, reviewGame } from '../src/lc0/gameReview.ts';
+import { annotatedPgn, classifyMoverLoss, GameReviewProgress, moveAccuracy, reviewGame } from '../src/lc0/gameReview.ts';
 
 test('classification thresholds and overrides', () => {
   assert.equal(classifyMoverLoss(0, false, false), 'best');
@@ -119,4 +119,38 @@ test('annotatedPgn emits portable engine evals, single NAGs and best-move notes'
   assert.ok(pgn.trim().endsWith('0-1'));
   // Black's best reply gets no suffix and no best-move note.
   assert.ok(pgn.includes(' d5 '));
+});
+
+test('streamed moments match the largest completed losses at every prefix, including ties and Black starts', () => {
+  const moves = Array.from({ length: 120 }, (_, i) => ({ san: String(i), uci: 'played' }));
+  for (const start of ['w', 'b']) {
+    const progress = new GameReviewProgress(moves, start);
+    assert.throws(() => progress.finish(), /incomplete/);
+    const positions = Array.from({ length: moves.length + 1 }, (_, i) => ({
+      winWhite: ((i * 7) % 16) / 16,
+      legalMoves: i % 11 === 0 ? 1 : 3,
+      bestUci: i % 7 === 0 ? 'played' : null,
+    }));
+    const expected = [];
+    for (const [i, position] of positions.entries()) {
+      const added = progress.add(position);
+      if (i > 0) {
+        const before = positions[i - 1];
+        const white = (i % 2 === 1) === (start === 'w');
+        const loss = (before.winWhite - position.winWhite) * (white ? 1 : -1);
+        if (loss >= 0.05 && before.legalMoves !== 1 && !before.bestUci) expected.push({ ply: i, loss });
+      }
+      const top = expected
+        .toSorted((a, b) => b.loss - a.loss || a.ply - b.ply)
+        .slice(0, 5)
+        .map((m) => m.ply);
+      assert.deepEqual(
+        progress.criticalMoves.map((m) => m.ply),
+        top,
+      );
+      assert.equal(added?.ply, top.includes(i) ? i : undefined);
+      if (i < moves.length) assert.throws(() => progress.finish(), /incomplete/);
+    }
+    assert.deepEqual(progress.finish(), reviewGame(positions, moves, start));
+  }
 });

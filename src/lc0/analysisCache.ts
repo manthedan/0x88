@@ -13,9 +13,13 @@ export function cachedAnalysisSelection(cache: ReadonlyMap<string, AnalysisLine[
   return (groups as AnalysisLine[][]).flat();
 }
 
+export function reviewTopLine(lines: AnalysisLine[] | undefined): AnalysisLine | undefined {
+  return lines?.find((line) => line.multipv === 1 && !line.error);
+}
+
 /** Analysis lines are already White-relative; do not flip Black scores twice. */
 export function cachedReviewPosition(lines: AnalysisLine[] | undefined, legalMoves: number): ReviewPosition | undefined {
-  const first = lines?.find((line) => line.multipv === 1 && !line.error);
+  const first = reviewTopLine(lines);
   if (!first || (!Number.isFinite(first.scoreCp) && !Number.isFinite(first.mateIn))) return undefined;
   const scoreCp = Number.isFinite(first.scoreCp) ? first.scoreCp : undefined;
   const mateIn = Number.isFinite(first.mateIn) ? first.mateIn : undefined;

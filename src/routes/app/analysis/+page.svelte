@@ -251,9 +251,13 @@ onMount(() => {
         <div id="reviewChart" class="review-chart" role="slider" tabindex="0" aria-label="Game evaluation graph" aria-describedby="reviewGraphHint" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0" hidden></div>
         <p id="reviewSelection" class="review-selection"></p>
         <p id="reviewGraphHint" class="review-hint">Click the graph or use arrow keys to explore. Home and End jump to either end.</p>
-        <div class="review-moments-heading"><h2>Key moments</h2><nav aria-label="Key moments"><button id="reviewPrevious" type="button" aria-label="Previous key moment" disabled>Previous</button><button id="reviewNext" type="button" aria-label="Next key moment" disabled>Next</button></nav></div>
+      </div>
+      <div id="reviewMoments" hidden>
+        <div class="review-moments-heading"><h2 id="reviewMomentsTitle">Key moments</h2><nav id="reviewMomentNav" aria-label="Key moments"><button id="reviewPrevious" type="button" aria-label="Previous key moment" disabled>Previous</button><button id="reviewNext" type="button" aria-label="Next key moment" disabled>Next</button></nav></div>
         <p id="reviewMomentsEmpty" class="review-hint" hidden>No inaccuracies, mistakes or blunders found at this depth.</p>
         <ol id="reviewCritical" class="review-critical" aria-label="Largest losses, ranked by size" hidden></ol>
+      </div>
+      <div id="reviewExportArea" hidden>
         <div class="review-exports"><button id="reviewCopyPgn" type="button" hidden>Copy reviewed PGN</button><button id="reviewDownloadPgn" type="button" hidden>Download PGN</button></div>
         <p class="review-hint">Exports the reviewed mainline with engine evals and error NAGs. Variations and existing notes are not included.</p>
       </div>
@@ -298,6 +302,10 @@ onMount(() => {
     <dialog id="pvPreview" class="pv-preview engine-manager" aria-labelledby="pvPreviewTitle" aria-describedby="pvPreviewNote">
       <header class="manager-heading"><h2 id="pvPreviewTitle">Engine line</h2><button id="closePvPreview" type="button" aria-label="Close line preview">✕</button></header>
       <p id="pvPreviewDetail" class="small"></p>
+      <div id="pvComparison" class="pv-comparison" role="group" aria-label="Compare moves" hidden>
+        <button type="button" id="pvPlayed" aria-pressed="true">Played</button>
+        <button type="button" id="pvBetter" aria-pressed="false">Better</button>
+      </div>
       <div class="pv-board-shell" aria-hidden="true"><div id="pvPreviewBoard"></div></div>
       <p id="pvPreviewPosition" class="pv-position" role="status"></p>
       <div class="pv-navigation" aria-label="Line preview navigation">
@@ -308,7 +316,7 @@ onMount(() => {
       </div>
       <div id="pvPreviewMoves" class="pv-preview-moves" role="group" aria-label="Preview a position in the line"></div>
       <p id="pvPreviewNote" class="small"></p>
-      <div class="row pv-insert-actions"><button id="pvInsertHere" type="button">Insert to here</button><button id="pvInsertLine" class="primary" type="button">Insert line</button></div>
+      <div id="pvInsertActions" class="row pv-insert-actions"><button id="pvInsertHere" type="button">Insert to here</button><button id="pvInsertLine" class="primary" type="button">Insert line</button></div>
     </dialog>
     <dialog id="engineManager" class="engine-manager" aria-labelledby="engineManagerTitle">
       <header class="manager-heading"><h2 id="engineManagerTitle">Manage engines</h2><button id="closeEngineManager" type="button" aria-label="Close engine settings">✕</button></header>
@@ -464,6 +472,11 @@ onMount(() => {
   .engine-manager{width:min(600px, calc(100vw - 24px)); max-height:85dvh; padding:20px; color:var(--ink); background:var(--panel); border:1px solid var(--border-input); border-radius:12px; box-shadow:0 20px 80px #0008}
   .engine-manager::backdrop{background:#0009}
   .pv-preview{width:min(440px, calc(100vw - 24px))}
+  .pv-preview:has(.pv-comparison:not([hidden])){max-height:92dvh}
+  .pv-comparison:not([hidden]){display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin-top:12px}
+  .pv-comparison button{min-height:40px; font-size:13px; padding:6px}
+  .pv-comparison button[aria-pressed=true]{background:var(--selection-bg); border-color:var(--accent); font-weight:650}
+  .pv-comparison:not([hidden]) + .pv-board-shell{width:min(100%, 310px, max(208px, 92dvh - 450px))}
   .pv-board-shell{width:min(100%, 310px); aspect-ratio:1; margin:12px auto; border-radius:4px; overflow:hidden}
   #pvPreviewBoard{position:relative; width:100%; height:100%}
   .pv-position{margin:10px 0; font-size:13px; color:var(--ink)}
@@ -959,7 +972,9 @@ onMount(() => {
   .review-moments-heading nav{display:flex; gap:4px}
   .review-moments-heading button{font-size:12px; padding:4px 8px; min-height:32px}
   :global(.review-critical){padding:0; margin:8px 0; list-style:none}
-  :global(.review-critical button){display:flex; align-items:center; gap:8px; width:100%; min-height:38px; padding:6px 8px; border:0; border-bottom:1px solid var(--rule); border-radius:0; background:transparent; text-align:left; font:13px var(--sans); color:var(--ink)}
+  :global(.review-critical li){display:flex; gap:4px; align-items:center; border-bottom:1px solid var(--rule)}
+  :global(.review-critical button){display:flex; align-items:center; gap:8px; flex:1; min-width:0; min-height:38px; padding:6px 8px; border:0; border-radius:0; background:transparent; text-align:left; font:13px var(--sans); color:var(--ink)}
+  :global(.review-critical button[data-why]){flex:none; color:var(--accent-soft-text); font-weight:600; border-radius:4px}
   :global(.review-critical button:hover), :global(.review-critical button[aria-current=step]){background:var(--selection-bg)}
   :global(.review-critical strong){font-weight:650; margin-right:auto}
   :global(.review-loss){font-size:12px; color:var(--muted); white-space:nowrap}

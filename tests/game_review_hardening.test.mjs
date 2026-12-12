@@ -12,7 +12,7 @@ import {
   reviewRepetitionKey,
   terminalReviewPosition,
 } from '../src/lc0/gameReview.ts';
-import { reviewChartSvg, reviewMoveLabel, reviewPlyAtRatio, reviewSummaryHtml } from '../src/lc0/gameReviewPresentation.ts';
+import { reviewChartSvg, reviewLossLabel, reviewMoveLabel, reviewPlyAtRatio, reviewSummaryHtml } from '../src/lc0/gameReviewPresentation.ts';
 import { GameTree } from '../src/lc0/gameTree.ts';
 
 const review = () =>
@@ -210,4 +210,9 @@ test('probability-only review cannot fabricate centipawns, and header text is es
   assert.match(pgn, /\[White "A\\"B\\\\C D"\]/);
   assert.doesNotMatch(pgn, /injection/);
   assert.ok(pgn.trim().endsWith('*'));
+});
+
+test('the explanation measures the loss for the player who moved, including Black', () => {
+  assert.equal(reviewLossLabel({ side: 'w', winBefore: 0.76, winAfter: 0.41 }), 'White’s estimated chances fell from 76% to 41%.');
+  assert.equal(reviewLossLabel({ side: 'b', winBefore: 0.41, winAfter: 0.76 }), 'Black’s estimated chances fell from 59% to 24%.');
 });

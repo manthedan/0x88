@@ -50,3 +50,25 @@ export function insertPvPrefix(tree: GameTree, root: GameNode, pvUci: readonly s
   for (const move of moves) tree.addMove(move);
   return tree.current;
 }
+
+export interface ReviewComparison {
+  played: PvPreview;
+  better: PvPreview;
+}
+
+/** The reviewer's first search recommends a move. Its next search starts
+ * AFTER the played move and supplies the reply, even if the game diverged.
+ * Both previews start on the board before the error. */
+export function createReviewComparison(
+  rootFen: string,
+  playedUci: string,
+  beforePv: readonly string[],
+  afterPv: readonly string[],
+): ReviewComparison | undefined {
+  if (!beforePv.length || beforePv[0] === playedUci) return;
+  const better = createPvPreview(rootFen, beforePv);
+  if (!better.steps.length) return;
+  const played = createPvPreview(rootFen, [playedUci, ...afterPv]);
+  if (!played.steps.length) return;
+  return { played, better };
+}

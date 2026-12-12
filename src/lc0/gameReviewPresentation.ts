@@ -20,6 +20,11 @@ export const REVIEW_CLASS_GLYPH: Record<ReviewedMove['class'], string> = {
   forced: '□',
 };
 
+export function reviewLossLabel(move: ReviewedMove): string {
+  const chance = (white: number) => Math.round(100 * (move.side === 'w' ? white : 1 - white));
+  return `${move.side === 'w' ? 'White' : 'Black'}’s estimated chances fell from ${chance(move.winBefore)}% to ${chance(move.winAfter)}%.`;
+}
+
 /** Move numbering is based on the starting FEN, not the relative review ply. */
 export function reviewMoveLabel(startFen: string, move: ReviewedMove): string {
   const start = parseFen(startFen);
