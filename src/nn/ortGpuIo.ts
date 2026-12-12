@@ -165,7 +165,7 @@ export class OrtGpuIoBinding {
   private readonly pins: Array<() => boolean>;
   private pinsChecked = false;
   private readonly invokes = new ExclusiveQueue();
-  private disposed = false;
+  private disposal?: Promise<void>;
 
   /** `pin: false` is for the lab bisection only (see pinOrtGpuBufferImport). */
   constructor(
@@ -238,11 +238,11 @@ export class OrtGpuIoBinding {
 
   /** One invoke: upload `data`, run, read every output back with one map. Serialized per binding. */
   run(data: ArrayBufferView & { BYTES_PER_ELEMENT: number; byteLength: number }): Promise<OrtGpuIoOutputs> {
+    if (this.disposal) return Promise.reject(new Error('OrtGpuIoBinding has been disposed'));
     return this.invokes.run(() => this.runNow(data));
   }
 
   private async runNow(data: ArrayBufferView & { BYTES_PER_ELEMENT: number; byteLength: number }): Promise<OrtGpuIoOutputs> {
-    if (this.disposed) throw new Error('OrtGpuIoBinding has been disposed');
     if (data.byteLength !== this.inputBytes) throw new Error(`OrtGpuIoBinding: input is ${data.byteLength} bytes, expected ${this.inputBytes}`);
     const bytesPerElement = BYTES_PER_ELEMENT[this.input.type];
     if (data.BYTES_PER_ELEMENT !== bytesPerElement || (this.input.type === 'float32' && !(data instanceof Float32Array)))
@@ -288,13 +288,19 @@ export class OrtGpuIoBinding {
     return out;
   }
 
-  /** Destroys the buffers once in-flight invokes settle. Release the session first or after; ORT holds no use past run(). */
-  async dispose(): Promise<void> {
-    if (this.disposed) return;
-    await this.invokes.idle();
-    this.disposed = true;
-    this.inputBuffer.destroy();
-    for (const buffer of this.outputBuffers) buffer.destroy();
-    this.staging.destroy();
+  /** Close admission synchronously. Concurrent callers share the drain and its outcome. */
+  dispose(): Promise<void> {
+    this.disposal ??= this.invokes.idle().then(() => {
+      const failures: unknown[] = [];
+      for (const buffer of [this.inputBuffer, ...this.outputBuffers, this.staging]) {
+        try {
+          buffer.destroy();
+        } catch (error) {
+          failures.push(error);
+        }
+      }
+      if (failures.length) throw failures[0];
+    });
+    return this.disposal;
   }
 }

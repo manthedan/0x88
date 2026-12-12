@@ -299,3 +299,38 @@ test('ORT CPU IO close waits for an admitted run rejection before releasing', as
   await Promise.all([run, close]);
   assert.equal(released, true);
 });
+
+test('concurrent close seals admission immediately but drains every queued invoke exactly once', async () => {
+  const gpu = fakeGpu();
+  const binding = new OrtGpuIoBinding(gpu.session, gpu.device, gpu.Tensor, input, outputs, { pin: false });
+  const gate = Promise.withResolvers();
+  const entered = Promise.withResolvers();
+  gpu.buffers.at(-1).mapAsync = () => {
+    entered.resolve();
+    return gate.promise;
+  };
+  const run = () => binding.run(new Float32Array([1]));
+  const admitted = [run(), run()];
+  await entered.promise;
+  const closing = binding.dispose();
+  assert.equal(binding.dispose(), closing);
+  await assert.rejects(run(), /disposed/);
+  assert.ok(gpu.buffers.every((b) => b.destroys === 0));
+  gate.resolve();
+  await Promise.all([...admitted, closing]);
+  assert.equal(binding.dispose(), closing);
+  assert.equal(gpu.uploads(), 2);
+  assert.ok(gpu.buffers.every((b) => b.destroys === 1));
+});
+test('a failed destroy still releases siblings and repeated close observes the original failure', async () => {
+  const gpu = fakeGpu();
+  const binding = new OrtGpuIoBinding(gpu.session, gpu.device, gpu.Tensor, input, outputs, { pin: false });
+  gpu.buffers[0].destroy = function () {
+    this.destroys++;
+    throw new Error('destroy failed');
+  };
+  const closing = binding.dispose();
+  await assert.rejects(closing, /destroy failed/);
+  assert.ok(gpu.buffers.every((b) => b.destroys === 1));
+  assert.equal(binding.dispose(), closing);
+});
