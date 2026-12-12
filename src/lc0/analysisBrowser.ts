@@ -3092,25 +3092,26 @@ function reviewEngineChoice(): ReviewEngineChoice {
   const selected = reviewEngineRows().find((row) => `${row.family}:${row.variant}` === selectEl('reviewEngine').value);
   if (!selected) throw new Error('Choose a supported CPU reviewer.');
   const row = { ...selected, strength: Math.max(1, Math.min(20, Number(selectEl('reviewDepth').value) || 12)) };
-  {
-    if (row.family === 'sf')
-      return {
-        engine: engines.getStockfish(row.variant === 'full' ? 'full' : 'lite'),
-        row,
-        label: row.variant === 'full' ? 'SF' : 'SF Lite',
-        depth: row.strength,
-      };
-    if (row.family === 'reckless')
-      return { engine: engines.getRecklessFor(row.variant), row, label: recklessVariantForKey(row.variant).label, depth: row.strength };
-    if (row.family === 'viridithas')
-      return { engine: engines.getViridithasFor(row.variant), row, label: viridithasVariantForKey(row.variant).label, depth: row.strength };
-    if (row.family === 'berserk')
-      return { engine: engines.getBerserkFor(row.variant), row, label: berserkVariantForKey(row.variant).label, depth: row.strength };
-    if (row.family === 'plentychess')
-      return { engine: engines.getPlentyChessFor(row.variant), row, label: plentyChessVariantForKey(row.variant).label, depth: row.strength };
-    if (row.family === 'stormphrax')
-      return { engine: engines.getStormphraxFor(row.variant), row, label: stormphraxVariantForKey(row.variant).label, depth: row.strength };
-  }
+  return cpuEngineChoice(row);
+}
+
+function cpuEngineChoice(row: EngineRow): ReviewEngineChoice {
+  if (row.family === 'sf')
+    return {
+      engine: engines.getStockfish(row.variant === 'full' ? 'full' : 'lite'),
+      row,
+      label: row.variant === 'full' ? 'SF' : 'SF Lite',
+      depth: row.strength,
+    };
+  if (row.family === 'reckless')
+    return { engine: engines.getRecklessFor(row.variant), row, label: recklessVariantForKey(row.variant).label, depth: row.strength };
+  if (row.family === 'viridithas')
+    return { engine: engines.getViridithasFor(row.variant), row, label: viridithasVariantForKey(row.variant).label, depth: row.strength };
+  if (row.family === 'berserk') return { engine: engines.getBerserkFor(row.variant), row, label: berserkVariantForKey(row.variant).label, depth: row.strength };
+  if (row.family === 'plentychess')
+    return { engine: engines.getPlentyChessFor(row.variant), row, label: plentyChessVariantForKey(row.variant).label, depth: row.strength };
+  if (row.family === 'stormphrax')
+    return { engine: engines.getStormphraxFor(row.variant), row, label: stormphraxVariantForKey(row.variant).label, depth: row.strength };
   throw new Error('Unsupported reviewer.');
 }
 
@@ -4278,124 +4279,28 @@ async function performAnalysis(owner: Owner, intent: Intent): Promise<void> {
             return stockfishAnalysisLines(infos, fen, label);
           });
         });
-      } else if (row.family === 'viridithas') {
-        const variant = viridithasVariantForKey(row.variant);
-        const label = `${variant.label}`;
-        const engine = engines.getViridithasFor(row.variant);
+      } else {
+        const { engine, label } = cpuEngineChoice(row);
+        const id = `${row.family}:${row.variant}`;
         pushTask(index, label, (beginSearch) =>
-          engines.withCpuLease(`viridithas:${row.variant}`, controller.signal, async () => {
+          engines.withCpuLease(id, controller.signal, async (lease) => {
+            // WASI engines have fixed thread counts. Only Viridithas needs a search to warm up.
+            if (row.family !== 'reckless' && row.family !== 'viridithas') engines.cpuSessions.setThreads(engine, lease.threads);
             await engines.prepareCpuEngine(
               row,
               engine,
-              `viridithas:${row.variant}`,
+              id,
               label,
               tree,
               controller.signal,
-              [variant.wasmUrl],
+              analysisCpuEngineAssetUrls(row),
               async (signal) => {
                 await engine.newGame(signal);
-                engine.setOptions({ depth: 1, movetimeMs: undefined });
-                await engine.bestMove(START_FEN, signal);
+                if (row.family === 'viridithas') {
+                  engine.setOptions({ depth: 1, movetimeMs: undefined });
+                  await engine.bestMove(START_FEN, signal);
+                }
               },
-              beginSearch,
-            );
-            const infos = await withEngineTimeout(label, controller.signal, cpuAnalysisTimeoutMs(row), (signal) =>
-              engines.analyzeCpuPosition(engine, row, fen, cpuPosition, { multipv: analysisMultiPv, depth: row.strength, signal }),
-            );
-            renderRecklessRuntimeInfo();
-            return stockfishAnalysisLines(infos, fen, label);
-          }),
-        );
-      } else if (row.family === 'berserk') {
-        const variant = berserkVariantForKey(row.variant);
-        const label = `${variant.label}`;
-        const engine = engines.getBerserkFor(row.variant);
-        pushTask(index, label, (beginSearch) =>
-          engines.withCpuLease(`berserk:${row.variant}`, controller.signal, async (lease) => {
-            engines.cpuSessions.setThreads(engine, lease.threads);
-            await engines.prepareCpuEngine(
-              row,
-              engine,
-              `berserk:${row.variant}`,
-              label,
-              tree,
-              controller.signal,
-              [variant.jsUrl, variant.wasmUrl, variant.dataUrl, variant.nnueUrl],
-              (signal) => engine.newGame(signal),
-              beginSearch,
-            );
-            const infos = await withEngineTimeout(label, controller.signal, cpuAnalysisTimeoutMs(row), (signal) =>
-              engines.analyzeCpuPosition(engine, row, fen, cpuPosition, { multipv: analysisMultiPv, depth: row.strength, signal }),
-            );
-            renderRecklessRuntimeInfo();
-            return stockfishAnalysisLines(infos, fen, label);
-          }),
-        );
-      } else if (row.family === 'plentychess') {
-        const variant = plentyChessVariantForKey(row.variant);
-        const label = `${variant.label}`;
-        const engine = engines.getPlentyChessFor(row.variant);
-        pushTask(index, label, (beginSearch) =>
-          engines.withCpuLease(`plentychess:${row.variant}`, controller.signal, async (lease) => {
-            engines.cpuSessions.setThreads(engine, lease.threads);
-            await engines.prepareCpuEngine(
-              row,
-              engine,
-              `plentychess:${row.variant}`,
-              label,
-              tree,
-              controller.signal,
-              [variant.jsUrl, variant.wasmUrl, variant.dataUrl],
-              (signal) => engine.newGame(signal),
-              beginSearch,
-            );
-            const infos = await withEngineTimeout(label, controller.signal, cpuAnalysisTimeoutMs(row), (signal) =>
-              engines.analyzeCpuPosition(engine, row, fen, cpuPosition, { multipv: analysisMultiPv, depth: row.strength, signal }),
-            );
-            renderRecklessRuntimeInfo();
-            return stockfishAnalysisLines(infos, fen, label);
-          }),
-        );
-      } else if (row.family === 'stormphrax') {
-        const variant = stormphraxVariantForKey(row.variant);
-        const label = variant.label;
-        const engine = engines.getStormphraxFor(row.variant);
-        pushTask(index, label, (beginSearch) =>
-          engines.withCpuLease(`stormphrax:${row.variant}`, controller.signal, async (lease) => {
-            engines.cpuSessions.setThreads(engine, lease.threads);
-            await engines.prepareCpuEngine(
-              row,
-              engine,
-              `stormphrax:${row.variant}`,
-              label,
-              tree,
-              controller.signal,
-              [variant.jsUrl, variant.wasmUrl, variant.dataUrl],
-              (signal) => engine.newGame(signal),
-              beginSearch,
-            );
-            const infos = await withEngineTimeout(label, controller.signal, cpuAnalysisTimeoutMs(row), (signal) =>
-              engines.analyzeCpuPosition(engine, row, fen, cpuPosition, { multipv: analysisMultiPv, depth: row.strength, signal }),
-            );
-            renderRecklessRuntimeInfo();
-            return stockfishAnalysisLines(infos, fen, label);
-          }),
-        );
-      } else {
-        const variant = recklessVariantForKey(row.variant);
-        const label = `${variant.label}`;
-        const engine = engines.getRecklessFor(row.variant);
-        pushTask(index, label, (beginSearch) =>
-          engines.withCpuLease(`reckless:${row.variant}`, controller.signal, async () => {
-            await engines.prepareCpuEngine(
-              row,
-              engine,
-              `reckless:${row.variant}`,
-              label,
-              tree,
-              controller.signal,
-              [variant.wasmUrl, variant.nnueUrl],
-              (signal) => engine.newGame(signal),
               beginSearch,
             );
             const infos = await withEngineTimeout(label, controller.signal, cpuAnalysisTimeoutMs(row), (signal) =>
