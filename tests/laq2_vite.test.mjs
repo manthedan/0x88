@@ -69,9 +69,9 @@ for (const mode of ['dev', 'preview']) {
       }
       assert.equal((await get(port, '/plain.laq2', 'br')).headers['content-type'], 'application/octet-stream');
       assert.equal((await get(port, '/laq2-models/a.meta.json')).body.toString(), '{}');
-      const meta = '/laq2-models/s4_cd400k_ptq8had.meta.json';
+      const meta = '/laq2-models/s4_cd400k_laqm2_qat_1p5M.meta.json';
       assert.equal(JSON.parse((await get(port, meta)).body).onnx_dynamic_batch, true);
-      writeFileSync(join(external, 's4_cd400k_ptq8had.meta.json'), '{}');
+      writeFileSync(join(external, 's4_cd400k_laqm2_qat_1p5M.meta.json'), '{}');
       assert.equal((await get(port, meta)).body.toString(), '{}');
       assert.equal((await get(port, '/laq2-models/missing.meta.json')).status, 404);
       assert.equal((await get(port, '/laq2-models/only.laq2')).status, 404);

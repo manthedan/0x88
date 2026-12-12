@@ -276,7 +276,7 @@ test('LAQ2 diagnostics measure decoded bytes and reset on plain ONNX loads', asy
 const bundles = process.env.TL2_LAQ2_DIR ?? '/home/ddbb/data/tiny_leela_runs/campaign_20261028T175023Z/loop_ablation/wave4/laq2_bundles';
 // SHA-256 of ModelProto bytes from the independent Tiny Leela checkout at 03764b9.
 for (const [id, name, digest] of [
-  ['s4-cd400k', 's4_cd400k_ptq8had', '675001ef263592bfa8a6c48bd8862aeac122a10ee1fc61b1b0a56390bec7928a'],
+  ['s4-cd400k', 's4_cd400k_laqm2_qat_1p5M', '2b0f53c8179285a5220c6f8dcd5f710ee10a150e0d4ce552fb6ee6b198b56118'],
   ['s4-armD-A', 'armD_s4A_laqm2_3p1M', 'a0777480232918b275b243ec5063b20ddd83e322a77300de3edfae4d7762f1ae'],
 ]) {
   const file = path.join(bundles, name + '.laq2');

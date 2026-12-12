@@ -4,7 +4,7 @@ export const S4FIX_V_EMA_MODEL_ID = 's4fix-v-ema';
 
 export const CENTIPAWN_MODELS = [
   { id: S4FIX_V_EMA_MODEL_ID, path: '/models/s4fix_v_ema.onnx', aliases: ['s4fix_v_ema'] },
-  { id: 's4-cd400k', path: '/laq2-models/s4_cd400k_ptq8had.laq2', aliases: ['s4_cd400k'] },
+  { id: 's4-cd400k', path: '/laq2-models/s4_cd400k_laqm2_qat_1p5M.laq2', aliases: ['s4_cd400k'] },
   { id: 's4-armD-A', path: '/laq2-models/armD_s4A_laqm2_3p1M.laq2', aliases: ['armD_s4A_laqm2_3p1M', 's4_armD_A'] },
 ] as const;
 

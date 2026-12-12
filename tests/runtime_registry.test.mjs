@@ -39,7 +39,7 @@ test('Centipawn page and Arena seat selectors retain native history and temperat
   assert.equal(centipawnAssets(params).modelId, 's4-cd400k');
   for (const [id, file] of [
     ['s4fix-v-ema', 's4fix_v_ema.onnx'],
-    ['s4-cd400k', 's4_cd400k_ptq8had.laq2'],
+    ['s4-cd400k', 's4_cd400k_laqm2_qat_1p5M.laq2'],
     ['s4-armD-A', 'armD_s4A_laqm2_3p1M.laq2'],
   ]) {
     const seat = centipawnAssets(params, id);

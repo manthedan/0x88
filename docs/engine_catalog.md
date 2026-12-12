@@ -121,10 +121,10 @@ Generated large/GPL/AGPL blobs remain local unless the release follows `docs/eng
 
 #### Local Centipawn comparisons
 
-Set `TL2_LAQ2_DIR` to the directory containing `s4_cd400k_ptq8had.laq2` and `armD_s4A_laqm2_3p1M.laq2` before starting Vite dev or preview. The local `/laq2-models/` mount negotiates optional `.br` siblings. For those two dynamic exports only, Vite supplies the shared input metadata if the sibling `.meta.json` is absent. The v0 profile keeps the shipped model.
+Set `TL2_LAQ2_DIR` to the directory containing `s4_cd400k_laqm2_qat_1p5M.laq2` and `armD_s4A_laqm2_3p1M.laq2` before starting Vite dev or preview. The local `/laq2-models/` mount negotiates optional `.br` siblings. For those two dynamic exports only, Vite supplies the shared input metadata if the sibling `.meta.json` is absent. The v0 profile keeps the shipped model.
 
 - On Play, Analysis or Arena, select Centipawn and add `?centipawnModelId=s4-cd400k` or `?centipawnModelId=s4-armD-A`. The default is `s4fix-v-ema`.
-- For an explicit same-origin file, use `?centipawnModel=/laq2-models/s4_cd400k_ptq8had.laq2`. An optional `centipawnMeta` overrides the derived sidecar. URL-encode nested query strings and fragments.
+- For an explicit same-origin file, use `?centipawnModel=/laq2-models/s4_cd400k_laqm2_qat_1p5M.laq2`. An optional `centipawnMeta` overrides the derived sidecar. URL-encode nested query strings and fragments.
 - In Arena, open `/app/arena/?seatA=centipawn:s4-cd400k:100&seatB=centipawn:s4-armD-A:100` for equal visits. Registered seat IDs override page settings. Use `?centipawnBench=1` to expose all three IDs in the version menus.
 - Inspect `lc0-browser-runtime-audit` events or console entries by `modelId`. The `laq2Unpack` object reports `fetchMs`, `unpackMs`, decoded bundle size (`laq2Bytes`) and reconstructed graph size (`onnxBytes`). Use HTTP transfer sizes for compressed bytes.
 
