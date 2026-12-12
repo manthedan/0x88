@@ -175,6 +175,7 @@ export class EngineResourceBroker {
 
   setDial(dial: PerformanceDial): void {
     this.dial = dial;
+    this.drainQueue();
   }
 
   getDial(): PerformanceDial {
@@ -185,8 +186,17 @@ export class EngineResourceBroker {
     return cpuThreadBudget(this.environment(), this.dial);
   }
 
+  private freeCpuThreads(): number {
+    let available = this.cpuBudget();
+    for (const lease of this.active.values()) if (lease.resourceClass === 'cpu') available -= lease.threads;
+    return available;
+  }
+
   private cpuCapacityReached(): boolean {
     if (this.policy === 'shared') return false;
+    // A bounded slot still needs a free thread. Existing leases keep their
+    // grants after a dial reduction, so wait until the new budget has room.
+    if (this.policy === 'bounded' && this.freeCpuThreads() < 1) return true;
     let activeCpu = 0;
     for (const lease of this.active.values()) {
       if (lease.resourceClass === 'cpu') activeCpu += 1;
@@ -201,7 +211,8 @@ export class EngineResourceBroker {
       if (candidate.resourceClass !== 'cpu') continue;
       participants.push({ engineId: id, maxThreads: candidate.maxThreads, weight: candidate.weight ?? 1 });
     }
-    return clampThreads(allocateSharedThreads(this.cpuBudget(), participants).get(engineId) ?? 1, profile);
+    const share = clampThreads(allocateSharedThreads(this.cpuBudget(), participants).get(engineId) ?? 1, profile);
+    return this.policy === 'bounded' ? Math.min(share, this.freeCpuThreads()) : share;
   }
 
   private makeLease(engineId: string, profile: EngineResourceProfile, threads: number): ResourceLease {
@@ -237,7 +248,7 @@ export class EngineResourceBroker {
   /**
    * Acquire a lease for one search. GPU leases and `shared`-policy CPU leases
    * resolve immediately; `exclusive` CPU leases queue FIFO behind the current
-   * holder; `bounded` CPU leases resolve immediately up to maxConcurrentCpu and
+   * holder; `bounded` CPU leases require both a slot and a free thread and
    * queue beyond that. All queued requests reject with AbortError if the
    * request's signal fires first.
    */
