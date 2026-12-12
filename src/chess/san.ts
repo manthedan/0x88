@@ -14,25 +14,18 @@ function rankName(square: number) {
 function sameMove(a: Move, b: Move) {
   return a.from === b.from && a.to === b.to && a.promotion === b.promotion;
 }
-function legalEquivalent(board: BoardState, move: Move) {
-  return (
-    legalMoves(board).find((candidate) => sameMove(candidate, move)) ??
-    legalMoves(board).find((candidate) => candidate.from === move.from && candidate.to === move.to && !candidate.promotion && !move.promotion) ??
-    null
-  );
-}
-
 function checkSuffix(board: BoardState, move: Move) {
   const next = makeMove(board, move);
   if (!inCheck(next, next.turn)) return '';
   return legalMoves(next).length === 0 ? '#' : '+';
 }
 
-export function moveToSan(board: BoardState, inputMove: Move): string {
+// Callers with a legal list can reuse it for every move in this position.
+// Unvalidated UCI lines still check membership before advancing the board.
+export function moveToSan(board: BoardState, move: Move, candidates?: readonly Move[]): string {
   try {
-    const move = legalEquivalent(board, inputMove) ?? inputMove;
     const piece = board.squares[move.from];
-    if (!piece) return moveToUci(inputMove);
+    if (!piece) return moveToUci(move);
     const role = piece[1] as PieceRole;
     const from = squareName(move.from);
     const to = squareName(move.to);
@@ -47,7 +40,7 @@ export function moveToSan(board: BoardState, inputMove: Move): string {
       return `${pawnPrefix}${isCapture ? 'x' : ''}${to}${promotion}${checkSuffix(board, move)}`;
     }
 
-    const samePieceAmbiguities = legalMoves(board).filter((candidate) => {
+    const samePieceAmbiguities = (candidates ?? legalMoves(board)).filter((candidate) => {
       if (sameMove(candidate, move) || candidate.to !== move.to) return false;
       return board.squares[candidate.from] === piece;
     });
@@ -59,16 +52,13 @@ export function moveToSan(board: BoardState, inputMove: Move): string {
     }
     return `${PIECE_SAN[role as Exclude<PieceRole, 'p'>]}${disambiguation}${isCapture ? 'x' : ''}${to}${checkSuffix(board, move)}`;
   } catch {
-    return moveToUci(inputMove);
+    return moveToUci(move);
   }
 }
 
 export function uciToSan(board: BoardState, uci: string): string {
   try {
-    if (!/^[a-h][1-8][a-h][1-8][nbrq]?$/.test(uci)) return uci;
-    const parsed = moveFromUci(uci);
-    const move = legalEquivalent(board, parsed) ?? parsed;
-    return moveToSan(board, move);
+    return moveToSan(board, moveFromUci(uci));
   } catch {
     return uci;
   }
@@ -80,12 +70,13 @@ export function uciLineToSan(board: BoardState, ucis: string[], maxMoves = ucis.
   for (const uci of ucis.slice(0, maxMoves)) {
     try {
       const parsed = moveFromUci(uci);
-      const move = legalEquivalent(cursor, parsed);
+      const candidates = legalMoves(cursor);
+      const move = candidates.find((m) => sameMove(m, parsed));
       if (!move) {
         sans.push(uci);
         break;
       }
-      sans.push(moveToSan(cursor, move));
+      sans.push(moveToSan(cursor, move, candidates));
       cursor = makeMove(cursor, move);
     } catch {
       sans.push(uci);

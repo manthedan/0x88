@@ -4551,7 +4551,8 @@ async function renderMaia3Panel(fen: string, evaluator: Maia3BrowserEvaluator, i
     if (!isCurrent()) return;
     maia3PanelStatus('');
     const engineUci = bestEngineUci(fen);
-    const sanByUci = new Map(legalMoves(board).map((move) => [moveToUci(move), moveToSan(board, move)]));
+    const candidates = legalMoves(board);
+    const sanByUci = new Map(candidates.map((move) => [moveToUci(move), moveToSan(board, move, candidates)]));
     const rows = evaluations.map((evaluation, i) => {
       const score = maia3WinProbability(evaluation);
       const top = evaluation.legalPriors

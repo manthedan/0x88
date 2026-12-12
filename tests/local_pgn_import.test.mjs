@@ -380,3 +380,19 @@ test('backup round trip rebuilds poisoned indexes and collection CRUD stays loca
   await assert.rejects(importPgnDatabaseBackup(invalid), /Invalid PGN move/);
   assert.equal((await listPgnCollections()).length, 1, 'a failed restore leaves no partial additions');
 });
+
+test('an abort from the final progress notification still prevents publication', async () => {
+  for (const load of [importLocalPgn, importStoredPgn]) {
+    const c = new AbortController();
+    await assert.rejects(
+      load(
+        '1. e4 *',
+        (done, total) => {
+          if (done === total) c.abort();
+        },
+        c.signal,
+      ),
+      { name: 'AbortError' },
+    );
+  }
+});

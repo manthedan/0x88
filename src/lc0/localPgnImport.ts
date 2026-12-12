@@ -46,21 +46,25 @@ export interface LocalPgnBatch {
   positionIndex: OpeningPositionIndex;
 }
 
-/** Yield between games so progress paints and navigation stays responsive. Publish only a complete batch. */
+/** Yield by elapsed time on interactive imports. Backup replay keeps its per-game yield. */
 export async function importLocalPgn(raw: string, onProgress: (done: number, total: number) => void = () => {}, signal?: AbortSignal): Promise<LocalPgnBatch> {
-  return importPgnChunks(boundedPgnChunks(raw), onProgress, signal);
+  return importPgnChunks(boundedPgnChunks(raw), onProgress, signal, 8);
 }
 
 export async function importStoredPgn(raw: string, onProgress: (done: number, total: number) => void = () => {}, signal?: AbortSignal): Promise<LocalPgnBatch> {
   return importPgnChunks(storedPgnChunks(raw), onProgress, signal);
 }
 
-async function importPgnChunks(chunks: string[], onProgress: (done: number, total: number) => void, signal?: AbortSignal): Promise<LocalPgnBatch> {
+async function importPgnChunks(chunks: string[], onProgress: (done: number, total: number) => void, signal?: AbortSignal, sliceMs = 0): Promise<LocalPgnBatch> {
   const games: ImportedGame[] = [];
   const positionIndex: OpeningPositionIndex = {};
   onProgress(0, chunks.length);
+  let deadline = 0;
   for (let i = 0; i < chunks.length; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    if (performance.now() >= deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      deadline = performance.now() + sliceMs;
+    }
     signal?.throwIfAborted();
     const game = parseLocalPgnGame(chunks[i], i + 1);
     if (game) {
@@ -69,6 +73,7 @@ async function importPgnChunks(chunks: string[], onProgress: (done: number, tota
       games.push(game);
     }
     onProgress(i + 1, chunks.length);
+    signal?.throwIfAborted();
   }
   if (!games.length) throw new Error('No playable moves in this collection.');
   return { games, positionIndex, skippedGames: chunks.length - games.length };
