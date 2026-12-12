@@ -183,3 +183,23 @@ Run the same gate locally against production with:
 ```sh
 npm run production:browser-smoke -- --out /tmp/production-browser-smoke.json
 ```
+
+## Analysis from a clean slate
+
+Keep one immutable description of each search (root, moves, reviewer,
+budget, and output shape). Give one host exclusive ownership of starting,
+cancelling, and releasing that search. The page should select a position
+and present results. Scoring and replay should work with no page or worker.
+
+The migration starts with the two consumers that need identical semantics.
+Game review and mistake retry both call `analyzeReviewPosition` on the
+Analysis host. The host derives the lease ID, caps threads, resets when
+the game changes, and includes startup in cancellation. It passes the full
+move history even if the displayed FEN matches another game. Review scores
+and previews remain independent of this lifetime.
+
+Interactive MultiPV has a separate startup and progress contract. Migrate
+it only when the first-line, cancellation, and asset traces agree across
+all CPU families. Arena schedules concurrent games and Play has clocks,
+so neither inherits Analysis admission policy. A new generic engine
+framework would erase those distinctions without addressing ownership.

@@ -27,7 +27,6 @@ import {
   ANALYSIS_BIG_NET_SESSION,
   type AnalysisBigNetKey,
   cpuAnalysisTimeoutMs,
-  cpuColdStartTimeoutMs,
   createAnalysisEngines,
 } from './analysis/analysisEngines.ts';
 import { cachedAnalysisSelection, cachedReviewPosition } from './analysisCache.ts';
@@ -269,7 +268,7 @@ import {
 } from './recklessVariants.ts';
 import { loadPerformanceDial, type PerformanceDial } from './resourceBroker.ts';
 import { Lc0PuctSearcher } from './search.ts';
-import { StockfishEngine, stockfishFlavorUrl, threadedStockfishAvailable } from './stockfishEngine.ts';
+import { stockfishFlavorUrl, threadedStockfishAvailable } from './stockfishEngine.ts';
 import {
   checkStormphraxVariantAsset,
   hasExplicitStormphraxVariant,
@@ -3279,7 +3278,7 @@ function renderMistakeRetry(): void {
 async function verifyRetryPosition(positionTree: GameTree, signal: AbortSignal): Promise<number> {
   const reviewer = retryReviewer;
   if (!reviewer) throw new Error('Reviewer unavailable. Return to review.');
-  const { engine, row, label, depth } = reviewer;
+  const { label } = reviewer;
   const board = positionTree.currentBoard();
   const legal = legalMoves(board).length;
   const terminal = terminalReviewPosition(
@@ -3291,18 +3290,7 @@ async function verifyRetryPosition(positionTree: GameTree, signal: AbortSignal):
     legal,
   );
   if (terminal) return terminal.winWhite;
-  const engineId = row.family === 'sf' ? `sf-${row.variant === 'full' ? 'full' : 'lite'}` : `${row.family}:${row.variant}`;
-  const lines = await engines.withCpuLease(engineId, signal, async (lease) => {
-    engines.cpuSessions.setThreads(engine, row.family === 'sf' ? Math.min(lease.threads, (engine as StockfishEngine).maxThreads()) : lease.threads);
-    return withEngineTimeout(label, signal, Math.max(cpuColdStartTimeoutMs(row), cpuAnalysisTimeoutMs(row)), async (searchSignal) => {
-      if (engines.cpuSessions.needsReset(engine, positionTree)) {
-        await engine.newGame(searchSignal);
-        if (searchSignal.aborted) throw new DOMException('Retry cancelled', 'AbortError');
-        engines.cpuSessions.prepared(engine, positionTree);
-      }
-      return engines.analyzeCpuPosition(engine, row, positionTree.current.fen, analysisGamePosition(positionTree), { multipv: 1, depth, signal: searchSignal });
-    });
-  });
+  const lines = await engines.analyzeReviewPosition(reviewer, positionTree, positionTree.current, signal);
   const scored = cachedReviewPosition(stockfishAnalysisLines(lines, positionTree.current.fen, label), legal);
   if (!scored) throw new Error('No scored result. Try again or reveal the move.');
   return scored.winWhite;
@@ -3464,20 +3452,7 @@ async function runGameReview(): Promise<void> {
         positions.push(cached);
         continue;
       }
-      const engineId = row.family === 'sf' ? `sf-${row.variant === 'full' ? 'full' : 'lite'}` : `${row.family}:${row.variant}`;
-      const lines = await engines.withCpuLease(engineId, controller.signal, async (lease) => {
-        engines.cpuSessions.setThreads(engine, row.family === 'sf' ? Math.min(lease.threads, (engine as StockfishEngine).maxThreads()) : lease.threads);
-        // Include startup in the abort race: Stockfish's cold init itself is
-        // not abortable, but must not retain a CPU lease after Cancel.
-        return withEngineTimeout(label, controller.signal, Math.max(cpuColdStartTimeoutMs(row), cpuAnalysisTimeoutMs(row)), async (signal) => {
-          if (engines.cpuSessions.needsReset(engine, reviewTree)) {
-            await engine.newGame(signal);
-            if (signal.aborted) throw new DOMException('Review aborted', 'AbortError');
-            engines.cpuSessions.prepared(engine, reviewTree);
-          }
-          return engines.analyzeCpuPosition(engine, row, fen, analysisGamePosition(reviewTree, nodes[i]), { multipv: reviewMultiPv, depth, signal });
-        });
-      });
+      const lines = await engines.analyzeReviewPosition(reviewer, reviewTree, nodes[i], controller.signal);
       if (reviewAbort !== controller) return;
       if (controller.signal.aborted) break;
       const formatted = stockfishAnalysisLines(lines, fen, label);

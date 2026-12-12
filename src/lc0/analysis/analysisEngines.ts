@@ -2,7 +2,7 @@ import type { BoardState } from '../../chess/board.ts';
 import type { createBrowserSquareformerRuntimeEvaluator } from '../../nn/browserRuntimeEvaluator.ts';
 import type { Evaluator } from '../../nn/evaluator.ts';
 import { centipawnModelIdForUrls } from '../../nn/runtimeRegistry.ts';
-import { AnalysisCpuSessions, type analysisGamePosition } from '../analysisContinuity.ts';
+import { AnalysisCpuSessions, analysisGamePosition } from '../analysisContinuity.ts';
 import { type AnalysisLine, lc0AnalysisLines } from '../analysisFormat.ts';
 import type { BerserkVariant } from '../berserkVariants.ts';
 import { acquireBigNetSearcherAsync, type BigNetKey, disposeBigNetSearcherNow, peekBigNetSearcher, releaseBigNetSearcher } from '../bigNetSessionPool.ts';
@@ -32,7 +32,7 @@ import {
   viridithasCacheKey,
 } from '../engineProvision.ts';
 import { withEngineTimeout } from '../engineTimeout.ts';
-import type { GameTree } from '../gameTree.ts';
+import type { GameNode, GameTree } from '../gameTree.ts';
 import type { LargeNetConsent, requestLargeNetRedownloadConsent } from '../largeNetConsent.ts';
 import type { LoadingProgressItem } from '../loadingProgress.ts';
 import { LC0_MODEL_DOWNLOAD_NOT_APPROVED } from '../modelCache.ts';
@@ -115,6 +115,10 @@ export function cpuColdStartTimeoutMs(row: EngineRow): number {
   return 300000;
 }
 
+function cpuLeaseId(row: EngineRow): string {
+  return row.family === 'sf' ? `sf-${row.variant === 'full' ? 'full' : 'lite'}` : `${row.family}:${row.variant}`;
+}
+
 export function createAnalysisEngines(deps: AnalysisEngineDeps) {
   const { port, variants } = deps;
   const createStockfish = deps.createStockfish ?? ((options, url) => new StockfishEngine(options, url));
@@ -128,7 +132,7 @@ export function createAnalysisEngines(deps: AnalysisEngineDeps) {
     const desired = new Map<string, EngineFamily>();
     for (const row of rows) {
       if (engineResourceProfile(row.family).resourceClass !== 'cpu') continue;
-      desired.set(row.family === 'sf' ? `sf-${row.variant === 'full' ? 'full' : 'lite'}` : `${row.family}:${row.variant}`, row.family);
+      desired.set(cpuLeaseId(row), row.family);
     }
     for (const known of registeredBrokerEngines) {
       if (!desired.has(known)) {
@@ -455,6 +459,27 @@ export function createAnalysisEngines(deps: AnalysisEngineDeps) {
     }
   }
 
+  // Review and retry must ask the same single-PV question. The host owns
+  // the lease, reset and timeout, including a non-abortable cold start.
+  function analyzeReviewPosition(
+    { engine, row, label }: { engine: BrowserUciEngine; row: EngineRow; label: string },
+    game: GameTree,
+    node: GameNode,
+    parent: AbortSignal,
+  ) {
+    return withCpuLease(cpuLeaseId(row), parent, async ({ threads }) => {
+      cpuSessions.setThreads(engine, row.family === 'sf' ? Math.min(threads, (engine as StockfishEngine).maxThreads()) : threads);
+      return withEngineTimeout(label, parent, Math.max(cpuColdStartTimeoutMs(row), cpuAnalysisTimeoutMs(row)), async (signal) => {
+        if (cpuSessions.needsReset(engine, game)) {
+          await engine.newGame(signal);
+          signal.throwIfAborted();
+          cpuSessions.prepared(engine, game);
+        }
+        return analyzeCpuPosition(engine, row, node.fen, analysisGamePosition(game, node), { multipv: 1, depth: row.strength, signal });
+      });
+    });
+  }
+
   return {
     broker,
     syncBrokerParticipants,
@@ -522,6 +547,7 @@ export function createAnalysisEngines(deps: AnalysisEngineDeps) {
     },
     prepareCpuEngine,
     analyzeCpuPosition,
+    analyzeReviewPosition,
     disposeAnalysisCpuEngines,
     disposeUnusedCpuEngines(activeRows: EngineRow[], stockfishRows: EngineRow[]): void {
       for (const kind of ['lite', 'full'] as const) {
