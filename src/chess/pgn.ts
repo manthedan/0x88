@@ -570,7 +570,7 @@ export function setPgnStartTags(tags: Record<string, string>, fen: string): void
 
 /** Serialize a full PGN (tags + movetext + result). */
 export function gameTreeToPgn(tree: GameTree, tags: Record<string, string> = {}, result = '*'): string {
-  const tagPairs = { Event: '?', Site: '?', Date: '????.??.??', Round: '?', White: '?', Black: '?', Result: result, ...tags };
+  const tagPairs = { Event: '?', Site: '?', Date: '????.??.??', Round: '?', White: '?', Black: '?', ...tags, Result: result };
   setPgnStartTags(tagPairs, tree.root.fen);
   const header = Object.entries(tagPairs)
     .map(
