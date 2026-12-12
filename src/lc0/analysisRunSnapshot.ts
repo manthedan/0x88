@@ -31,9 +31,23 @@ type KeyInputs = Pick<RunSnapshot, 'fen' | 'positions' | 'multiPv' | 'runtime' |
 export function analysisRunRowKey(input: KeyInputs, row: EngineRow): string {
   const key = bigNetKeyForVariant(row.variant);
   const runtime = row.family !== 'lc0' ? '' : key ? (input.servedModels[key] ?? '') : `${input.runtime}|${input.servedModels.small ?? ''}`;
-  const { dial, cpuBudget, participantsKey } = input.broker;
-  const cpu = engineResourceProfile(row.family).resourceClass === 'cpu' ? JSON.stringify([dial, cpuBudget, JSON.parse(participantsKey)]) : '';
-  return analysisResultCacheKey(input.fen, input.positions.map(boardToFen), row, { multiPv: input.multiPv, runtime, cpu });
+  return analysisResultCacheKey(input.fen, input.positions.map(boardToFen), row, { multiPv: input.multiPv, runtime, cpu: cpuSettings(input.broker, row) });
+}
+
+function cpuSettings(broker: RunSnapshot['broker'], row: EngineRow): string {
+  const { dial, cpuBudget, participantsKey } = broker;
+  return engineResourceProfile(row.family).resourceClass === 'cpu' ? JSON.stringify([dial, cpuBudget, JSON.parse(participantsKey)]) : '';
+}
+
+/** GameTree already stores canonical FENs. Stream one exact history prefix at
+ * a time instead of materializing every prefix before the first search. */
+export function reviewKeySequence(row: EngineRow, broker: RunSnapshot['broker']) {
+  const settings = { multiPv: 1, runtime: '', cpu: cpuSettings(broker, row) };
+  const history: string[] = [];
+  return (fen: string) => {
+    history.push(fen);
+    return analysisResultCacheKey(fen, history, row, settings);
+  };
 }
 
 /** Capture synchronously after preparation validation; no controls or workers are retained. */

@@ -189,10 +189,25 @@ export function reviewRepetitionCount(board: BoardState, historyFens: string[]):
  * let the engine score those positions. Only fivefold/75-move draws are automatic.
  */
 export function terminalReviewPosition(board: BoardState, historyFens: string[], legalCount: number): ReviewPosition | undefined {
+  return terminalReviewAtCount(board, legalCount, reviewRepetitionCount(board, historyFens));
+}
+
+/** Count each canonical position once per chronological mainline. */
+export function reviewTerminals() {
+  const counts = new Map<string, number>();
+  return (board: BoardState, legalCount: number) => {
+    const key = reviewRepetitionKey(boardToFen(board));
+    const count = (counts.get(key) ?? 0) + 1;
+    counts.set(key, count);
+    return terminalReviewAtCount(board, legalCount, count);
+  };
+}
+
+function terminalReviewAtCount(board: BoardState, legalCount: number, count: number): ReviewPosition | undefined {
   if (legalCount === 0 && inCheck(board)) {
     return { winWhite: board.turn === 'w' ? 0 : 1, bestUci: null, legalMoves: 0, mateIn: 0 };
   }
-  if (legalCount === 0 || insufficientMaterial(board) || board.halfmove >= 150 || reviewRepetitionCount(board, historyFens) >= 5) {
+  if (legalCount === 0 || insufficientMaterial(board) || board.halfmove >= 150 || count >= 5) {
     return { winWhite: 0.5, bestUci: null, legalMoves: legalCount, scoreCp: 0 };
   }
   return undefined;

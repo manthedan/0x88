@@ -55,7 +55,7 @@ import { withEngineTimeout } from './engineTimeout.ts';
 import { evalDetailsMarkup, evalEngineTag, evalMarkerMarkup } from './evalBarPresentation.ts';
 import { compactEvalSpread, compareEvals, evalPercent } from './evalCompare.ts';
 import { fetchGameHistoryPgn, type ImportColor, type ImportSite } from './gameImport.ts';
-import { adjacentCriticalPly, annotatedPgn, type GameReview, type ReviewPosition, reviewGame, terminalReviewPosition } from './gameReview.ts';
+import { adjacentCriticalPly, annotatedPgn, type GameReview, type ReviewPosition, reviewGame, reviewTerminals, terminalReviewPosition } from './gameReview.ts';
 import { REVIEW_CLASS_GLYPH, REVIEW_CLASS_LABEL, reviewChartSvg, reviewMoveLabel, reviewPlyAtRatio, reviewSummaryHtml } from './gameReviewPresentation.ts';
 import { type GameNode, GameTree } from './gameTree.ts';
 import { LatestOnlyTask } from './latestOnlyTask.ts';
@@ -133,7 +133,7 @@ import {
   sharedMarkerPosition,
 } from './analysisPresentation.ts';
 import { createPvPreview, insertPvPrefix, type PvPreview } from './analysisPv.ts';
-import { analysisRunBroker, analysisRunRowKey, captureAnalysisRun } from './analysisRunSnapshot.ts';
+import { analysisRunBroker, analysisRunRowKey, captureAnalysisRun, reviewKeySequence } from './analysisRunSnapshot.ts';
 import {
   type AnalysisEffect,
   type AnalysisEventInput,
@@ -3399,7 +3399,7 @@ async function runGameReview(): Promise<void> {
   // equivalent to MultiPV=1 at fixed depth, so it deliberately cannot hit.
   const reviewMultiPv = 1;
   let reviewer: ReviewEngineChoice;
-  let cacheKeys: string[];
+  let nextKey: ReturnType<typeof reviewKeySequence>;
   try {
     analysisAbort = null;
     engines.retireAnalysisRunCentipawnKeys();
@@ -3411,8 +3411,9 @@ async function runGameReview(): Promise<void> {
     hiddenTab = cancelHiddenTabWork(hiddenTab, 'analysis');
     reviewer = reviewEngineChoice();
     clearReviewState();
-    cacheKeys = nodes.map((node) => engineAnalysisCacheKey(node.fen, reviewer.row, node, reviewMultiPv));
-    engines.syncBrokerParticipants([...activeEngineRows(), reviewer.row]);
+    const participants = [...activeEngineRows(), reviewer.row];
+    nextKey = reviewKeySequence(reviewer.row, analysisRunBroker(participants, engines.broker.snapshot()));
+    engines.syncBrokerParticipants(participants);
   } catch (error) {
     void dispatchAnalysis({ type: 'MODE_EXIT', mode: 'review' });
     throw error;
@@ -3433,24 +3434,30 @@ async function runGameReview(): Promise<void> {
   el('reviewCopyPgn').hidden = true;
   try {
     const positions: ReviewPosition[] = [];
+    const terminalAt = reviewTerminals();
+    let rootKey = '';
+    let yieldAt = 0;
     for (let i = 0; i < nodes.length; i++) {
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      // Yield before starting, then by time budget. Nested timers can add
+      // several milliseconds to every hit even when no engine work is needed.
+      if (performance.now() >= yieldAt) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        yieldAt = performance.now() + 8;
+      }
       if (controller.signal.aborted || reviewAbort !== controller) break;
       progress.value = i;
       el('reviewStatus').textContent = `${label} · depth ${depth} · position ${i + 1} of ${nodes.length}…`;
       const fen = nodes[i].fen;
       const board = parseFen(fen);
       const legal = legalMoves(board).length;
-      const terminal = terminalReviewPosition(
-        board,
-        nodes.slice(0, i).map((node) => node.fen),
-        legal,
-      );
+      const cacheKey = nextKey(fen);
+      if (i === 0) rootKey = cacheKey;
+      const terminal = terminalAt(board, legal);
       if (terminal) {
         positions.push(terminal);
         continue;
       }
-      const cached = cachedReviewPosition(engineLineCache.get(cacheKeys[i]), legal);
+      const cached = cachedReviewPosition(engineLineCache.get(cacheKey), legal);
       if (cached) {
         cacheHits += 1;
         positions.push(cached);
@@ -3475,7 +3482,7 @@ async function runGameReview(): Promise<void> {
       const formatted = stockfishAnalysisLines(lines, fen, label);
       const position = cachedReviewPosition(formatted, legal);
       if (!position) throw new Error(`No scored evaluation at position ${i + 1}. Try a different depth or reviewer.`);
-      cacheEngineLines(cacheKeys[i], formatted);
+      cacheEngineLines(cacheKey, formatted);
       positions.push(position);
     }
     if (reviewAbort !== controller) return;
@@ -3483,7 +3490,7 @@ async function runGameReview(): Promise<void> {
       el('reviewStatus').textContent = 'Review stopped.';
       return;
     }
-    if (tree !== reviewTree || reviewSignature() !== signature || cacheKeys[0] !== engineAnalysisCacheKey(nodes[0].fen, row, nodes[0], reviewMultiPv)) {
+    if (tree !== reviewTree || reviewSignature() !== signature || rootKey !== engineAnalysisCacheKey(nodes[0].fen, row, nodes[0], reviewMultiPv)) {
       el('reviewStatus').textContent = 'Game or settings changed. Review the mainline again.';
       return;
     }

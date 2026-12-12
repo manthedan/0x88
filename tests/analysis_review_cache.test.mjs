@@ -3,9 +3,12 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import ts from 'typescript';
 import { boardToFen, START_FEN } from '../src/chess/board.ts';
+import { legalMoves } from '../src/chess/movegen.ts';
 import { analysisResultCacheKey, cachedAnalysisSelection, cachedReviewPosition } from '../src/lc0/analysisCache.ts';
 import { evalBarWhitePercent, stockfishAnalysisLines } from '../src/lc0/analysisFormat.ts';
+import { analysisRunBroker, analysisRunRowKey, reviewKeySequence } from '../src/lc0/analysisRunSnapshot.ts';
 import { analysisOperationId, initialAnalysisRunState, transitionAnalysis } from '../src/lc0/analysisRunState.ts';
+import { reviewTerminals, terminalReviewPosition } from '../src/lc0/gameReview.ts';
 import { GameTree } from '../src/lc0/gameTree.ts';
 import { cancelHiddenTabWork, initialHiddenTabPause, transitionHiddenTab } from '../src/lc0/hiddenTabPause.ts';
 import { testAnalysisEngines } from './lib/analysis_engines.mjs';
@@ -131,7 +134,8 @@ function reviewHandoffPage() {
     const engineLineCache = new Map(mainlineNodes().map((node) => [node.id, [{ multipv: 1, scoreCp: 20, pvUci: ['e2e4'] }]]));
     const cachedReviewPosition = helpers.cachedReviewPosition;
     const parseFen = () => ({ turn: 'w' }), legalMoves = () => Array(20);
-    const terminalReviewPosition = () => null, moveToUci = () => 'e2e4';
+    const reviewTerminals = () => () => null, moveToUci = () => 'e2e4';
+    const analysisRunBroker = () => ({}), reviewKeySequence = () => { let i = 0; return () => i++; };
     const reviewGame = () => ({ moves: [{ class: 'mistake', ply: 1 }] });
     const retrySideFromTags = () => 'w', reviewMetadata = new Map();
     const renderReview = () => {}, analysisEngineName = (label) => label;
@@ -243,4 +247,19 @@ test('review retains original finite evals for export and ignores a corrupt mate
   assert.equal(position.scoreCp, 25);
   assert.equal(position.bestUci, null);
   assert.equal(position.mateIn, undefined);
+});
+
+test('streaming review matches interactive history keys and draw adjudication at every prefix', () => {
+  const broker = analysisRunBroker([row], { dial: 'eco', cpuBudget: 2 });
+  const tree = new GameTree();
+  for (const move of ['e2e4', ...Array(6).fill(['g8f6', 'g1f3', 'f6g8', 'f3g1']).flat()]) tree.addUci(move);
+  const keyAt = reviewKeySequence(row, broker),
+    terminalAt = reviewTerminals();
+  for (const node of tree.lineTo()) {
+    const positions = tree.historyBoards(node);
+    const board = positions.at(-1),
+      count = legalMoves(board).length;
+    assert.equal(keyAt(node.fen), analysisRunRowKey({ fen: node.fen, positions, multiPv: 1, runtime: '', servedModels: {}, broker }, row));
+    assert.deepEqual(terminalAt(board, count), terminalReviewPosition(board, positions.slice(0, -1).map(boardToFen), count));
+  }
 });
