@@ -1,6 +1,8 @@
-import { parseFen, squareName } from '../chess/board.ts';
+import { legalPositionKey as positionKey } from '../chess/positionKey.ts';
+
+export { positionKey };
+
 import { moveToUci } from '../chess/moveCodec.ts';
-import { legalMoves } from '../chess/movegen.ts';
 import type { GameTree } from './gameTree.ts';
 
 /** Mainline statistics. A game contributes only its first departure from each position. */
@@ -21,27 +23,6 @@ export interface ImportedGame {
 
 export type OpeningPositionIndex = Record<string, OpeningMoveStat[]>;
 export const OPENING_INDEX_VERSION = 2;
-
-/** Ignore clocks, canonicalize castling, and retain EP only if a legal capture exists. */
-export function positionKey(fen: string): string {
-  const [placement, turn, rights = '-', ep = '-'] = fen.trim().split(/\s+/);
-  const board = parseFen(fen);
-  const homes = { K: [4, 7, 'w'], Q: [4, 0, 'w'], k: [60, 63, 'b'], q: [60, 56, 'b'] } as const;
-  const castling =
-    Object.entries(homes)
-      .filter(([right, [king, rook, color]]) => rights.includes(right) && board.squares[king] === `${color}k` && board.squares[rook] === `${color}r`)
-      .map(([right]) => right)
-      .join('') || '-';
-  const target = board.epSquare;
-  const legalEp =
-    ep !== '-' &&
-    target !== null &&
-    Math.floor(target / 8) === (turn === 'w' ? 5 : 2) &&
-    !board.squares[target] &&
-    board.squares[target + (turn === 'w' ? -8 : 8)] === (turn === 'w' ? 'bp' : 'wp') &&
-    legalMoves(board).some((move) => move.to === target && board.squares[move.from] === `${turn}p` && move.from % 8 !== move.to % 8);
-  return `${placement} ${turn} ${castling} ${legalEp ? squareName(board.epSquare!) : '-'}`;
-}
 
 export function mergeOpeningMoveStats(groups: readonly OpeningMoveStat[][]): OpeningMoveStat[] {
   const byUci = new Map<string, OpeningMoveStat>();

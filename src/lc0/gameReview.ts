@@ -1,3 +1,4 @@
+import { legalPositionKey as reviewRepetitionKey } from '../chess/positionKey.ts';
 /**
  * Pure game-review math: move classification and accuracy from a sequence of
  * white-perspective win probabilities along the mainline, plus an annotated
@@ -9,7 +10,7 @@
 
 import { type BoardState, boardToFen, parseFen, START_FEN } from '../chess/board.ts';
 import { insufficientMaterial } from '../chess/drawRules.ts';
-import { inCheck, legalMoves } from '../chess/movegen.ts';
+import { inCheck } from '../chess/movegen.ts';
 import { setPgnStartTags } from '../chess/pgn.ts';
 
 export type MoveClass = 'best' | 'good' | 'inaccuracy' | 'mistake' | 'blunder' | 'forced';
@@ -161,22 +162,7 @@ export function adjacentCriticalPly(review: GameReview, current: number, directi
         .find((ply) => ply < current) ?? plies.at(-1));
 }
 
-/**
- * Review-only legal-position identity. Keep this separate from the existing
- * engine encoder/search repetition contracts: this feature must not change
- * engine numerics. FEN records double pushes even when no legal EP capture exists.
- */
-export function reviewRepetitionKey(fen: string): string {
-  const fields = fen.trim().split(/\s+/).slice(0, 4);
-  if (fields[3] && fields[3] !== '-') {
-    const board = parseFen(fen);
-    const canCapture = legalMoves(board).some(
-      (move) => move.to === board.epSquare && board.squares[move.from] === `${board.turn}p` && move.from % 8 !== move.to % 8,
-    );
-    if (!canCapture) fields[3] = '-';
-  }
-  return fields.join(' ');
-}
+export { reviewRepetitionKey };
 
 export function reviewRepetitionCount(board: BoardState, historyFens: string[]): number {
   const key = reviewRepetitionKey(boardToFen(board));
