@@ -44,7 +44,7 @@ test('warm CPU engine preparation uses search progress without reopening startup
   const source = host.slice(host.indexOf('async function prepareCpuEngine('), host.indexOf('async function analyzeCpuPosition('));
   assert.match(source, /if \(prepared\) beginSearch\(\);/);
   assert.match(source, /if \(prepared\) \{\s*if \(cpuSessions\.needsReset\(engine, game\)\) await start\(signal\);/);
-  assert.match(source, /preparedCpuEngineKeys\.add\(preparationKey\)/);
+  assert.match(source, /generation\.set\(engine, preparationKey\)/);
 });
 
 test('warm Centipawn analysis skips its evaluator preparation indicator', async () => {

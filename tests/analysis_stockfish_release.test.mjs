@@ -65,10 +65,11 @@ async function run(rows, { reviewing = false } = {}) {
     bigNets: { peek: () => null, release() {}, acquire: () => assert.fail('unused'), disposeNow() {} },
   });
   const game = {};
+  const other = {};
   const prepare = (key) =>
     engines.prepareCpuEngine(
       { family: 'sf', strength: 1 },
-      {},
+      key.startsWith('sf:') ? engines.getStockfish(key.slice(3)) : other,
       key,
       key,
       game,

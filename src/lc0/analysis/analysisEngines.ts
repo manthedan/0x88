@@ -361,7 +361,9 @@ export function createAnalysisEngines(deps: AnalysisEngineDeps) {
 
   let stockfishLite: StockfishEngine | null = null;
   let stockfishFull: StockfishEngine | null = null;
-  const preparedCpuEngineKeys = new Set<string>();
+  // A recreated adapter can have the same variant key as its disposed predecessor.
+  let preparedCpuEngines = new WeakMap<object, string>();
+  const startupOwners = new Map<string, AbortSignal>();
   const cpuSessions = new AnalysisCpuSessions();
 
   function getStockfish(kind: 'lite' | 'full'): StockfishEngine {
@@ -385,7 +387,7 @@ export function createAnalysisEngines(deps: AnalysisEngineDeps) {
     engine.dispose();
     if (kind === 'lite') stockfishLite = null;
     else stockfishFull = null;
-    preparedCpuEngineKeys.delete(`sf:${kind}`);
+    preparedCpuEngines.delete(engine);
   }
 
   const pools = {
@@ -399,7 +401,7 @@ export function createAnalysisEngines(deps: AnalysisEngineDeps) {
   };
 
   function disposeAnalysisCpuEngines(): void {
-    preparedCpuEngineKeys.clear();
+    preparedCpuEngines = new WeakMap();
     disposeStockfish('lite');
     disposeStockfish('full');
     pools.reckless.disposeAll();
@@ -420,24 +422,37 @@ export function createAnalysisEngines(deps: AnalysisEngineDeps) {
     start: (signal: AbortSignal) => Promise<void>,
     beginSearch: () => void,
   ): Promise<void> {
-    const prepared = preparedCpuEngineKeys.has(preparationKey);
+    const generation = preparedCpuEngines;
+    const prepared = generation.get(engine) === preparationKey;
     if (prepared) beginSearch();
     await withEngineTimeout(`${label} loading`, parentSignal, cpuColdStartTimeoutMs(row), async (signal) => {
       if (prepared) {
         if (cpuSessions.needsReset(engine, game)) await start(signal);
-        if (!signal.aborted) cpuSessions.prepared(engine, game);
-        return;
+      } else {
+        await deps.preload(label, urls, signal);
+        signal.throwIfAborted();
+        const id = `startup:${label}`;
+        const hide = () => {
+          if (startupOwners.get(id) !== signal) return;
+          startupOwners.delete(id);
+          port.loading(id, null);
+        };
+        startupOwners.set(id, signal);
+        signal.addEventListener('abort', hide, { once: true });
+        try {
+          port.loading(id, { label, phase: 'Starting engine' });
+          await start(signal);
+        } finally {
+          signal.removeEventListener('abort', hide);
+          hide();
+        }
       }
-      await deps.preload(label, urls, signal);
-      if (signal.aborted) throw new DOMException('Analysis aborted', 'AbortError');
-      port.loading(`startup:${label}`, { label, phase: 'Starting engine' });
-      try {
-        await start(signal);
-        if (!signal.aborted) cpuSessions.prepared(engine, game);
-        preparedCpuEngineKeys.add(preparationKey);
-      } finally {
-        port.loading(`startup:${label}`, null);
-      }
+      // An engine may ignore abort while booting. A late resolution cannot
+      // certify this instance or paint over the next run's progress.
+      signal.throwIfAborted();
+      if (generation !== preparedCpuEngines) throw new DOMException('Retired engine', 'AbortError');
+      cpuSessions.prepared(engine, game);
+      generation.set(engine, preparationKey);
     });
     if (!prepared) beginSearch();
   }
@@ -562,7 +577,7 @@ export function createAnalysisEngines(deps: AnalysisEngineDeps) {
     },
     dropRunState(): void {
       centipawnRunKeys = new Set();
-      preparedCpuEngineKeys.clear();
+      preparedCpuEngines = new WeakMap();
     },
   };
 }
