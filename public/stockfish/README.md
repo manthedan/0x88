@@ -25,6 +25,8 @@ npm run stockfish:source-archive
 npm run stockfish:release-manifest
 ```
 
+The release command checks the local Lite single-thread builds before writing the manifest. With a trusted checkout, Node 24 and the two Lite single WASM files available locally, run `npm run stockfish:verify-lite` to repeat this check against the existing manifest. It verifies version, digests and npm baseline bytes, then compares the baseline and relaxed builds at depths 8, 12 and 16 on 16 positions including move histories. A missing result or any change to best move, score, node count or principal variation fails the check. The JSON digest covers the ordered results. For a release, materialize all source and WASM files first. Keep native, threaded, browser, licensing and strength checks in the release audit.
+
 Builder outputs: `.local-dev-artifacts/stockfish-relaxed/repro/dist/`. Default toolchain: `emscripten/emsdk:6.0.9`, `-O3 -flto=full`; `--opt O2|O3 --lto on|off` enables the audit matrix. Use `STOCKFISH_NNUE_DIR` or the bundled archive nets for offline builds. Full embedding requires more than a 2 GiB Docker VM.
 
 See `docs/stockfish_19_upgrade.md` for parity, strength, speed and release requirements; `docs/stockfish_relaxed_simd_experiment.md` retains the historical SF18 experiment.

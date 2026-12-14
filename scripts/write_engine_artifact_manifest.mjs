@@ -339,6 +339,10 @@ if (!config) {
           note: 'Fill before public distribution; source archive must match this manifest.',
         },
   };
+  if (engine === 'stockfish' && process.argv.includes('--verify-lite')) {
+    const { verifyStockfishLite } = await import('./verify_stockfish_lite.mjs');
+    console.log(JSON.stringify(await verifyStockfishLite(manifest)));
+  }
   await mkdir(dirname(out), { recursive: true });
   await writeFile(out, `${JSON.stringify(manifest, null, 2)}\n`);
   console.log(`Wrote ${relative(ROOT, out)}`);
