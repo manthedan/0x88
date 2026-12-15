@@ -1,3 +1,5 @@
+import { type CentipawnModelId, isCentipawnModelId } from '../nn/runtimeRegistry.ts';
+
 export const PLAY_PREFERENCES_STORAGE_KEY = '0x88-play-preferences-v1';
 
 export interface PlayPreferences {
@@ -8,6 +10,7 @@ export interface PlayPreferences {
   maiaStyle: 'sample' | 'argmax';
   maiaTemperature: number;
   maiaTopP: number;
+  centipawnModelId?: CentipawnModelId;
 }
 
 export interface PreferenceStorage {
@@ -35,6 +38,7 @@ export function normalizePlayPreferences(value: unknown, validEngineIds: Readonl
   const engineId = typeof raw.engineId === 'string' && validEngineIds.has(raw.engineId) ? raw.engineId : DEFAULT_PLAY_PREFERENCES.engineId;
   const color = raw.color === 'black' || raw.color === 'random' ? raw.color : 'white';
   const maiaStyle = raw.maiaStyle === 'argmax' ? 'argmax' : 'sample';
+  const centipawnModelId = typeof raw.centipawnModelId === 'string' && isCentipawnModelId(raw.centipawnModelId) ? raw.centipawnModelId : undefined;
   return {
     engineId,
     level: Math.max(0, Math.min(4, Math.floor(finiteNumber(raw.level, DEFAULT_PLAY_PREFERENCES.level)))),
@@ -43,6 +47,7 @@ export function normalizePlayPreferences(value: unknown, validEngineIds: Readonl
     maiaStyle,
     maiaTemperature: Math.max(0.01, Math.min(5, finiteNumber(raw.maiaTemperature, DEFAULT_PLAY_PREFERENCES.maiaTemperature))),
     maiaTopP: Math.max(0.01, Math.min(1, finiteNumber(raw.maiaTopP, DEFAULT_PLAY_PREFERENCES.maiaTopP))),
+    ...(centipawnModelId ? { centipawnModelId } : {}),
   };
 }
 

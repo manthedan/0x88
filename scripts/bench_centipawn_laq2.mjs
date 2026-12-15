@@ -41,10 +41,25 @@ const suite = [
 async function load(path) {
   if (node) {
     const fs = process.getBuiltinModule('node:fs/promises');
+    const zlib = process.getBuiltinModule('node:zlib');
     const dir = process.env.TL2_LAQ2_DIR ?? '/home/ddbb/data/tiny_leela_runs/campaign_20261028T175023Z/loop_ablation/wave4/laq2_bundles';
     const file = path.startsWith('/laq2-models/') ? dir + '/' + path.split('/').at(-1) : new URL('../public' + path, import.meta.url);
     const bytes = await fs.readFile(file);
-    const transferBytes = path.endsWith('.laq2') ? (await fs.stat(file + '.br')).size : bytes.length;
+    let transferBytes = bytes.length;
+    if (path.endsWith('.laq2')) {
+      try {
+        transferBytes = (await fs.stat(new URL(file.href + '.br'))).size;
+      } catch {
+        try {
+          transferBytes =
+            typeof file === 'string'
+              ? (await fs.stat(file + '.br')).size
+              : zlib.brotliCompressSync(bytes, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } }).byteLength;
+        } catch {
+          transferBytes = zlib.brotliCompressSync(bytes, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } }).byteLength;
+        }
+      }
+    }
     return { bytes, transferBytes };
   }
   const response = await fetch(path);

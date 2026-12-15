@@ -253,6 +253,8 @@ export const FEATURES = [
       'maia3Temperature',
       'maia3TopPField',
       'maia3TopP',
+      'centipawnAdvanced',
+      'centipawnModelSelect',
       'levelCaption',
       'engineCaution',
     ],

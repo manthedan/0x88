@@ -34,17 +34,18 @@ test('centipawnModelIdForUrls matches exact underscore and hyphen s4fix aliases'
 });
 
 test('Centipawn page and Arena seat selectors retain native history and temperature', () => {
-  const params = new URLSearchParams('centipawnModelId=s4-cd400k');
-  assert.equal(centipawnAssets().onnx, '/models/s4fix_v_ema.onnx');
-  assert.equal(centipawnAssets(params).modelId, 's4-cd400k');
+  const params = new URLSearchParams('centipawnModelId=s4-armD-A');
+  assert.equal(centipawnAssets().onnx, '/models/s4_cd400k_laqm2_qat_1p5M.laq2');
+  assert.equal(centipawnAssets().modelId, 's4-cd400k');
+  assert.equal(centipawnAssets(params).modelId, 's4-armD-A');
   for (const [id, file] of [
-    ['s4fix-v-ema', 's4fix_v_ema.onnx'],
     ['s4-cd400k', 's4_cd400k_laqm2_qat_1p5M.laq2'],
     ['s4-armD-A', 'armD_s4A_laqm2_3p1M.laq2'],
+    ['s4fix-v-ema', 's4fix_v_ema.onnx'],
   ]) {
     const seat = centipawnAssets(params, id);
     assert.equal(seat.modelId, id);
-    assert.ok(seat.onnx.endsWith('/' + file));
+    assert.ok(seat.onnx.endsWith('/models/' + file));
     assert.equal(centipawnModelIdForUrls(file + '?other=s4fix_v_ema.onnx'), id);
     assert.deepEqual(squareformerModelSettings(id), { policyTemperature: 2, nativeHistory: true });
   }

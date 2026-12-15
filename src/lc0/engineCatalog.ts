@@ -1,3 +1,5 @@
+import { CENTIPAWN_MODELS, DEFAULT_CENTIPAWN_MODEL_ID, isCentipawnModelId } from '../nn/runtimeRegistry.ts';
+
 export type EngineFamily = 'lc0' | 'centipawn' | 'sf' | 'reckless' | 'viridithas' | 'berserk' | 'plentychess' | 'stormphrax';
 export type EngineSurface = 'arena' | 'analysis';
 export type EngineStrengthUnit = 'visits' | 'depth';
@@ -85,10 +87,10 @@ export const LC0_ENGINE_VARIANTS: readonly EngineVariantOption[] = [
 /** Legacy net history bound; s4fix repetition features need the whole line. */
 export const CENTIPAWN_NET_HISTORY_POSITIONS = 16;
 
-export const CENTIPAWN_ENGINE_VARIANTS: readonly EngineVariantOption[] = [
-  { value: 'bt4-auto', label: 's4fix · ORT auto' },
-  { value: 'bt4-ort', label: 's4fix · ORT' },
-];
+export const CENTIPAWN_ENGINE_VARIANTS: readonly EngineVariantOption[] = CENTIPAWN_MODELS.map((model) => ({
+  value: model.id,
+  label: model.label,
+}));
 
 export const STOCKFISH_ENGINE_VARIANTS: readonly EngineVariantOption[] = [
   { value: 'lite', label: 'Lite' },
@@ -288,7 +290,7 @@ export const ENGINE_FAMILY_DEFINITIONS = {
     shortLabel: 'Centi',
     status: 'mixed',
     docHref: 'docs/engine_catalog.md#centipawn-family',
-    note: 'Centipawn s4fix-v-ema SquareFormer model on ONNX Runtime Web.',
+    note: 'Centipawn SquareFormer models (s4-cd400k default, s4-armD-A, s4fix-v-ema) on ONNX Runtime Web.',
     runtime: 'neural',
     resource: { resourceClass: 'gpu', maxThreads: 1 },
     strength: {
@@ -297,14 +299,19 @@ export const ENGINE_FAMILY_DEFINITIONS = {
     },
     order: { default: 7, v0: 7 },
     variants: {
-      default: 'bt4-auto',
+      default: DEFAULT_CENTIPAWN_MODEL_ID,
       options: CENTIPAWN_ENGINE_VARIANTS,
-      v0Allowed: ['bt4-auto', 'bt4-ort'],
-      v0Fallback: 'bt4-auto',
-      label: (variant) => (variant === 'bt4-ort' ? 'Centipawn · ORT' : variant === 'bt4-custom' ? 'Centipawn · ORT (legacy runtime setting)' : 'Centipawn'),
+      v0Allowed: [...CENTIPAWN_MODELS.map((model) => model.id), 'bt4-auto', 'bt4-ort'],
+      v0Fallback: DEFAULT_CENTIPAWN_MODEL_ID,
+      label: (variant) => {
+        if (variant === 'bt4-ort') return 'Centipawn · ORT';
+        if (variant === 'bt4-custom') return 'Centipawn · ORT (legacy runtime setting)';
+        if (isCentipawnModelId(variant) && variant !== DEFAULT_CENTIPAWN_MODEL_ID) return `Centipawn · ${variant}`;
+        return 'Centipawn';
+      },
     },
     play: {
-      options: [{ id: 'centipawn', label: 'Centipawn', variant: 'bt4-auto', group: 'engine', order: 11, v0: true }],
+      options: [{ id: 'centipawn', label: 'Centipawn', variant: DEFAULT_CENTIPAWN_MODEL_ID, group: 'engine', order: 11, v0: true }],
       levels: [8, 32, 100, 400, 1600],
     },
     aliases: ['tiny'],

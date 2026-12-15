@@ -38,7 +38,7 @@ Every engine family should have one card with these fields:
 | Family | Variants in UI | Default posture | Main adapter | Version/source anchor | Footprint headline | Current note |
 | --- | --- | --- | --- | --- | --- | --- |
 | Lc0 | `small`, `t3`, `bt4` | `small` stable; large nets explicit/gated | ORT/WebGPU/WASM worker + explicit research runtimes | Small `t1-256x10-distilled-swa-2432500`; t3 `distill-swa-2767500`; BT4 `policytune-332` | Small b1 f16 QDQ8; t3 b8 f16 ~163 MB; BT4 b8 f16 QDQ8 ~178 MB | Apple-only split-K selection is model-specific; see `lc0SmallModelSelection.ts` and dated outcome records. |
-| Centipawn | `bt4-auto`, `bt4-ort` | ONNX Runtime Web only | Centipawn SquareFormer evaluator/search path | s4fix V EMA, eight layers | Float32 dynamic-batch model, 6.2 MB | Persisted compiled selectors fall back to ORT; legacy `tiny` deep-links remain accepted. |
+| Centipawn | `s4-cd400k`, `s4-armD-A`, `s4fix-v-ema` | `s4-cd400k` default; all three selectable in Play details & Analysis/Arena | Centipawn SquareFormer evaluator/search path (ONNX Runtime Web) | 8L SquareFormer + ThreatGraph (`s4-cd400k` QAT LAQ2, `s4-armD-A` QAT LAQ2, `s4fix-v-ema` ONNX) | `s4-cd400k` 1.45 MiB Br (8.0 MiB RAM); `s4-armD-A` 3.04 MiB Br (19.2 MiB RAM); `s4fix-v-ema` 4.05 MiB Br (5.9 MiB RAM) | Legacy `bt4-auto`/`bt4-ort`/`bt4-custom` and `tiny` deep-links remain accepted. |
 | Stockfish | `lite`, `full` | Lite single-thread default opponent | NPM `stockfish` JS/WASM UCI worker | `stockfish@19.0.1` | Lite WASM ~1.8 MB; full WASM ~94 MB | Mature UCI baseline; strongest/large full variant is optional. |
 | Reckless | `simd`, `relaxed-simd`, `full`, `browser-api`, `browser-api-simd`, `browser-api-simd-external`, `wasi-simd-external`, `lite` | Relaxed SIMD if available; fixed SIMD fallback; scalar final fallback | Patched Rust `wasm32-wasip1` UCI; optional direct browser API | Upstream `codedeliveryservice/Reckless` commit `0010617448bd` + local patches | Integrated full WASM ~62 MB; external API WASM ~1.2 MB + NNUE ~60 MB | Best current non-Stockfish browser engine candidate; the default speed ladder is relaxed SIMD > fixed SIMD > scalar WASI/UCI. |
 | Viridithas | `relaxed-simd`, `simd`, `default` | Relaxed SIMD when the browser validates it; SIMD, then scalar | Patched Rust `wasm32-wasip1` UCI, one-shot/persistent/batch | Upstream `cosmobobak/viridithas` tag `v20.0.0` commit `0631113e` + v109 `sandhi-s2-b200.nnue.zst` + local patches | WASM ~53 MB with compressed NNUE embedded | Persistent cooperative cancellation is implemented with a watchdog; one-shot abort terminates. The family remains experimental. |
@@ -114,18 +114,19 @@ Generated large/GPL/AGPL blobs remain local unless the release follows `docs/eng
 ### Centipawn family
 
 - **Family id / UI label:** `centipawn` / `Centipawn`.
-- **Integration status:** served `s4fix-v-ema`; see `docs/model_provenance/s4fix_v_ema.md` for the contract and strength limits.
-- **Runtime adapter:** ONNX Runtime Web only. Historical compiled graphs cannot run this model; persisted compiled selectors resolve to ORT with a fallback warning.
-- **UI variants:** `bt4-auto`, `bt4-ort`. The stored `bt4-custom` key is still handled safely.
+- **Integration status:** ships three verified models in `public/models/centipawn.manifest.json`:
+  - `s4-cd400k` (default): `s4_cd400k_laqm2_qat_1p5M.laq2` (1.45 MiB Brotli-11, 8.02 MiB unpacked ONNX, 1.69M params). +109 Elo over `s4fix-v-ema` at equal visits and +49–63 Elo at equal 1T CPU time.
+  - `s4-armD-A` (strongest): `armD_s4A_laqm2_3p1M.laq2` (3.04 MiB Brotli-11, 19.19 MiB unpacked ONNX, 4.49M params). +184 Elo over `s4fix-v-ema` (+90 over `s4-cd400k`) at equal visits, at ~2.1× slower 1T WASM move latency.
+  - `s4fix-v-ema` (fastest WASM / legacy): `s4fix_v_ema.onnx` (4.05 MiB Brotli-11, 5.94 MiB raw ONNX, 1.16M params); see `docs/model_provenance/s4fix_v_ema.md`.
+- **Runtime adapter:** ONNX Runtime Web only (LAQ2 bundles unpack in-browser to ONNX with SHA-256 verification and Cache Storage). Historical compiled graphs cannot run these models; persisted compiled selectors resolve to ORT with a fallback warning.
+- **UI variants:** `s4-cd400k` (default), `s4-armD-A`, `s4fix-v-ema`. Exposed directly in Analysis and Arena version menus, and in Play under **Model & opponent details** (`#opponentDetails`). Legacy `bt4-auto`, `bt4-ort`, and `bt4-custom` keys remain handled safely.
 - **Naming note:** previously called "Tiny Leela". The legacy family key `tiny` is still accepted on input (deep-links such as `?engine=tiny`, seat specs, and the `tinyModel`/`tinyMeta`/`tinyManifest` overrides) via `canonicalEngineFamily`, and the hybrid manifest loader still accepts the legacy `tiny-leela.squareformer-tvm-hybrid.v1` schema. The shared NN-runtime infra (`tinyLeela*` timing/env/localStorage) keeps its name for now.
 
-#### Local Centipawn comparisons
+#### Local Centipawn comparisons & overrides
 
-Set `TL2_LAQ2_DIR` to the directory containing `s4_cd400k_laqm2_qat_1p5M.laq2` and `armD_s4A_laqm2_3p1M.laq2` before starting Vite dev or preview. The local `/laq2-models/` mount negotiates optional `.br` siblings. For those two dynamic exports only, Vite supplies the shared input metadata if the sibling `.meta.json` is absent. The v0 profile keeps the shipped model.
-
-- On Play, Analysis or Arena, select Centipawn and add `?centipawnModelId=s4-cd400k` or `?centipawnModelId=s4-armD-A`. The default is `s4fix-v-ema`.
-- For an explicit same-origin file, use `?centipawnModel=/laq2-models/s4_cd400k_laqm2_qat_1p5M.laq2`. An optional `centipawnMeta` overrides the derived sidecar. URL-encode nested query strings and fragments.
-- In Arena, open `/app/arena/?seatA=centipawn:s4-cd400k:100&seatB=centipawn:s4-armD-A:100` for equal visits. Registered seat IDs override page settings. Use `?centipawnBench=1` to expose all three IDs in the version menus.
+- On Play, Analysis or Arena, all three shipped models (`s4-cd400k`, `s4-armD-A`, `s4fix-v-ema`) are directly selectable in the UI or via `?centipawnModelId=<id>`. The default is `s4-cd400k`.
+- In Arena, open `/app/arena/?seatA=centipawn:s4-cd400k:100&seatB=centipawn:s4-armD-A:100` for equal visits. Registered seat IDs override page settings.
+- For external local research bundles outside `public/models/`, set `TL2_LAQ2_DIR` before starting Vite dev or preview and pass `?centipawnModel=/laq2-models/<file>.laq2` (non-v0 profiles). The local `/laq2-models/` mount negotiates optional `.br` siblings and synthesizes shared metadata when a sibling `.meta.json` is absent. An optional `centipawnMeta` overrides the derived sidecar. URL-encode nested query strings and fragments.
 - Inspect `lc0-browser-runtime-audit` events or console entries by `modelId`. The `laq2Unpack` object reports `fetchMs`, `unpackMs`, decoded bundle size (`laq2Bytes`) and reconstructed graph size (`onnxBytes`). Use HTTP transfer sizes for compressed bytes.
 
 ### Stockfish family

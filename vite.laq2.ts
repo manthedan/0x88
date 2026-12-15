@@ -56,7 +56,7 @@ function laq2Middleware(publicDir: string, externalDir = process.env.TL2_LAQ2_DI
     try {
       const compressed = !metadata && br && (await findFile(root, explicitBr ? name : name + '.br'));
       const asset = compressed || (!explicitBr && (await findFile(root, name)));
-      if (!asset && metadata && CENTIPAWN_MODELS.some((model) => modelMetaUrl(model.path) === path)) {
+      if (!asset && metadata && CENTIPAWN_MODELS.some((model) => /\.laq2$/i.test(model.path) && modelMetaUrl(model.path).split('/').pop() === name)) {
         res.setHeader('Content-Type', 'application/json');
         return res.end(req.method === 'HEAD' ? undefined : JSON.stringify(benchmarkMeta));
       }

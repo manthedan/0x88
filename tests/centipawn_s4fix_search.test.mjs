@@ -49,8 +49,8 @@ test('all Centipawn product PUCT paths use the native model constants', async ()
   const ui = { current: () => () => false, mounted: () => true, note() {}, clearNote() {}, progress() {}, hideProgress() {} };
   await assert.rejects(engines.ensureCentipawn(ui), /loader stops here/);
   assert.equal(loads.length, 1);
-  assert.match(loads[0][0], /\/models\/s4fix_v_ema\.onnx$/);
-  assert.match(loads[0][1], /\/models\/s4fix_v_ema\.meta\.json$/);
+  assert.match(loads[0][0], /\/models\/s4_cd400k_laqm2_qat_1p5M\.laq2$/);
+  assert.match(loads[0][1], /\/models\/s4_cd400k_laqm2_qat_1p5M\.meta\.json$/);
   assert.equal(loads[0][2], 'ort');
 });
 

@@ -1,7 +1,39 @@
 {
   "schema": "0x88.centipawn-model-manifest.v1",
-  "generatedAt": "2026-11-13T00:00:00.000Z",
+  "generatedAt": "2026-12-14T00:00:00.000Z",
   "models": [
+    {
+      "id": "s4-cd400k",
+      "file": "s4_cd400k_laqm2_qat_1p5M.laq2",
+      "url": "/models/s4_cd400k_laqm2_qat_1p5M.laq2",
+      "bytes": 3202297,
+      "sha256": "77f9fe9a193e9f9cf2b833d688a36cdaafc3264231d8b80290bf9e1ba67120ab",
+      "mode": "tracked-lfs"
+    },
+    {
+      "id": "s4-cd400k-meta",
+      "file": "s4_cd400k_laqm2_qat_1p5M.meta.json",
+      "url": "/models/s4_cd400k_laqm2_qat_1p5M.meta.json",
+      "bytes": 4200,
+      "sha256": "bab6e8de387f0c9ffad9284cd73acecce752fd00891a311abbf70f537b12c166",
+      "mode": "tracked"
+    },
+    {
+      "id": "s4-armD-A",
+      "file": "armD_s4A_laqm2_3p1M.laq2",
+      "url": "/models/armD_s4A_laqm2_3p1M.laq2",
+      "bytes": 5458672,
+      "sha256": "9f8842c1bdf3c260db2462b3f25058cf27cf2ac4f60149b2581d3c65b7b74d6b",
+      "mode": "tracked-lfs"
+    },
+    {
+      "id": "s4-armD-A-meta",
+      "file": "armD_s4A_laqm2_3p1M.meta.json",
+      "url": "/models/armD_s4A_laqm2_3p1M.meta.json",
+      "bytes": 4201,
+      "sha256": "3333ed13abf07c354f504b4034ad473179d8653a321568babdd519d639e0bbaa",
+      "mode": "tracked"
+    },
     {
       "id": "s4fix-v-ema",
       "file": "s4fix_v_ema.onnx",

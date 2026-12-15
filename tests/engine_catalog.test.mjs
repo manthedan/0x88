@@ -75,7 +75,7 @@ test('engine strength metadata captures arena vs analysis defaults', () => {
 
 test('static LC0 and Stockfish variants expose labels and gating metadata', () => {
   assert.equal(defaultStaticEngineVariant('lc0'), 'small');
-  assert.equal(defaultStaticEngineVariant('centipawn'), 'bt4-auto');
+  assert.equal(defaultStaticEngineVariant('centipawn'), 's4-cd400k');
   assert.equal(defaultStaticEngineVariant('sf'), 'lite');
   assert.equal(defaultStaticEngineVariant('berserk'), 'emscripten');
   assert.equal(defaultStaticEngineVariant('plentychess'), 'emscripten');
@@ -86,18 +86,17 @@ test('static LC0 and Stockfish variants expose labels and gating metadata', () =
   assert.equal(lc0EngineLabel('bt4'), 'Lc0 BT4-it332');
   assert.equal(stockfishEngineLabel('lite', 'arena'), 'Stockfish Lite');
   assert.equal(stockfishEngineLabel('lite', 'analysis'), 'SF Lite');
+  assert.equal(centipawnEngineLabel('s4-cd400k'), 'Centipawn');
+  assert.equal(centipawnEngineLabel('s4-armD-A'), 'Centipawn · s4-armD-A');
+  assert.equal(centipawnEngineLabel('s4fix-v-ema'), 'Centipawn · s4fix-v-ema');
   assert.equal(centipawnEngineLabel('bt4-ort'), 'Centipawn · ORT');
   assert.equal(centipawnEngineLabel('bt4-custom'), 'Centipawn · ORT (legacy runtime setting)');
   assert.deepEqual(
     centipawnVariantOptions().map((option) => option.value),
-    ['bt4-auto', 'bt4-ort'],
+    ['s4-cd400k', 's4-armD-A', 's4fix-v-ema'],
   );
-  assert.deepEqual(
-    centipawnVariantOptions().map((option) => option.label),
-    ['s4fix · ORT auto', 's4fix · ORT'],
-  );
-  assert.deepEqual(ENGINE_FAMILY_DEFINITIONS.centipawn.variants.v0Allowed, ['bt4-auto', 'bt4-ort']);
-  assert.equal(ENGINE_FAMILY_DEFINITIONS.centipawn.play.options[0]?.variant, 'bt4-auto');
+  assert.deepEqual(ENGINE_FAMILY_DEFINITIONS.centipawn.variants.v0Allowed, ['s4-cd400k', 's4-armD-A', 's4fix-v-ema', 'bt4-auto', 'bt4-ort']);
+  assert.equal(ENGINE_FAMILY_DEFINITIONS.centipawn.play.options[0]?.variant, 's4-cd400k');
   assert.deepEqual(
     stockfishVariantOptions().map((option) => option.value),
     ['lite', 'full'],

@@ -14,7 +14,7 @@ export const PRECOMPRESS_ARTIFACT_DIRECTORIES = Object.freeze([
   'monty',
 ]);
 
-export const COMPRESSIBLE_ARTIFACT_EXTENSIONS = Object.freeze(['.js', '.mjs', '.wasm', '.data', '.nn', '.nnue', '.bin', '.onnx']);
+export const COMPRESSIBLE_ARTIFACT_EXTENSIONS = Object.freeze(['.js', '.mjs', '.wasm', '.data', '.nn', '.nnue', '.bin', '.onnx', '.laq2']);
 
 export const ARTIFACT_RELEASE_V1_SCHEMA = 'lc0_browser.artifact_release_manifest.v1';
 export const ARTIFACT_RELEASE_V2_SCHEMAS = Object.freeze(['lc0_browser.artifact_release_manifest.v2', 'lc0-webgpu.artifact-release.v2']);
@@ -127,6 +127,7 @@ export function buildArtifactReleaseCatalog(releases) {
 export function isExternalArtifactName(name) {
   return (
     name.endsWith('.onnx') ||
+    name.endsWith('.laq2') ||
     name.endsWith('.lc0web') ||
     name.endsWith('.wasm') ||
     name.endsWith('.data') ||

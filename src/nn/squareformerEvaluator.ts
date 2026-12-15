@@ -467,7 +467,7 @@ export class SquareFormerEvaluator implements Evaluator {
   ): Promise<SquareFormerEvaluator> {
     const session =
       options.verifiedCentipawn && typeof modelPath === 'string'
-        ? await createCentipawnOrtSession(modelPath, undefined, options.signal)
+        ? await createCentipawnOrtSession(modelPath, undefined, options.signal, options.onLaq2Unpack ? { onLaq2Unpack: options.onLaq2Unpack } : undefined)
         : await ort.createOrtSession(modelPath, options);
     return new SquareFormerEvaluator(session, meta, settings);
   }

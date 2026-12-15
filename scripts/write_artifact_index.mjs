@@ -110,16 +110,38 @@ const MODEL_GROUPS = [
     notes: 'The Leela Queen Odds option loads the f16 QDQ8 export (LQO_NET in src/lc0/bt4Engine.ts); lqo_v2.f16.onnx is its source export.',
   },
   {
-    id: 'centipawn-best-bt4',
+    id: 'centipawn-s4-cd400k',
     family: 'centipawn',
     uiLabel: 'Centipawn',
     status: 'default',
+    versionOrSource: 's4_cd400k_laqm2_qat_1p5M',
+    manifest: 'public/models/centipawn.manifest.json',
+    prefix: 's4_cd400k_laqm2_qat_1p5M.',
+    notes:
+      'Centipawn eight-layer SquareFormer (d128/ff512, 1.69M params) QAT-lossless LAQ2 bundle (1.45 MiB Brotli-11, 8.02 MiB unpacked ONNX). Default Centipawn model across Play, Analysis, and Arena.',
+  },
+  {
+    id: 'centipawn-s4-armD-A',
+    family: 'centipawn',
+    uiLabel: 'Centipawn · s4-armD-A',
+    status: 'option',
+    versionOrSource: 'armD_s4A_laqm2_3p1M',
+    manifest: 'public/models/centipawn.manifest.json',
+    prefix: 'armD_s4A_laqm2_3p1M.',
+    notes:
+      'Centipawn eight-layer SquareFormer (d256/ff512, 4.49M params) QAT-lossless LAQ2 bundle (3.04 MiB Brotli-11, 19.19 MiB unpacked ONNX). Strongest per-visit option selectable in Play details, Analysis, and Arena.',
+  },
+  {
+    id: 'centipawn-best-bt4',
+    family: 'centipawn',
+    uiLabel: 'Centipawn · s4fix-v-ema',
+    status: 'option',
     versionOrSource: 's4fix_v_ema',
     manifest: 'public/models/centipawn.manifest.json',
     prefix: 's4fix_v_ema.',
     provenancePath: 'docs/model_provenance/s4fix_v_ema.md',
     notes:
-      'Centipawn eight-layer SquareFormer + ThreatGraph TG1 EMA model, float32 dynamic-batch ONNX Runtime Web only. Search policy temperature 2; see provenance for strength limitations.',
+      'Centipawn eight-layer SquareFormer + ThreatGraph TG1 EMA model (1.16M params), float32 dynamic-batch ONNX Runtime Web. Retained as fastest-WASM/legacy option; see provenance for strength limitations.',
   },
   {
     id: 'maia3',

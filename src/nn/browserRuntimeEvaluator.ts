@@ -8,7 +8,6 @@ import {
   centipawnModelIdForUrls,
   modelMetaUrl,
   parseBrowserRuntimeSelector,
-  S4FIX_V_EMA_MODEL_ID,
   squareformerModelSettings,
 } from './runtimeRegistry.ts';
 import { SquareFormerMetaSchema } from './squareFormerMetaSchema.ts';
@@ -52,7 +51,8 @@ export async function createBrowserSquareformerRuntimeEvaluator(
   signal?.throwIfAborted();
 
   const urlModelId = centipawnModelIdForUrls(spec.onnx, metaUrl);
-  const modelId = isPinnedCentipawnOnnx(spec.onnx) ? S4FIX_V_EMA_MODEL_ID : (urlModelId ?? spec.modelId ?? spec.id ?? spec.onnx);
+  const pinnedModelId = isPinnedCentipawnOnnx(spec.onnx) ? centipawnModelIdForUrls(spec.onnx) : null;
+  const modelId = pinnedModelId ?? urlModelId ?? spec.modelId ?? spec.id ?? spec.onnx;
 
   const requestedRuntime = parseBrowserRuntimeSelector(options.runtime ?? spec.runtime ?? params?.get('runtime'));
   const compiledRequested = requestedRuntime === 'tvmjs-webgpu' || requestedRuntime === 'custom-webgpu';

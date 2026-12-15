@@ -159,6 +159,9 @@ export function decodePlaySnapshot(raw: string, validEngineIds: ReadonlySet<stri
     for (const key of Object.keys(preferences) as Array<keyof PlayPreferences>) {
       if (preferences[key] !== savedPreferences[key]) throw new Error('Invalid opponent settings');
     }
+    if (savedPreferences.centipawnModelId !== undefined && preferences.centipawnModelId !== savedPreferences.centipawnModelId) {
+      throw new Error('Invalid opponent settings');
+    }
     const tree = new GameTree(text(data.startFen, 200));
     for (const move of data.moves) if (!tree.addUci(text(move, 5))) throw new Error('Illegal move');
     const line = tree.lineTo();

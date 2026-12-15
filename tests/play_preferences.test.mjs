@@ -48,4 +48,9 @@ test('play preferences round-trip through storage', () => {
   savePlayPreferences(storage, preferences);
   assert.equal(values.has(PLAY_PREFERENCES_STORAGE_KEY), true);
   assert.deepEqual(loadPlayPreferences(storage, engines), preferences);
+
+  const withCentipawnModel = { ...DEFAULT_PLAY_PREFERENCES, engineId: 'centipawn', centipawnModelId: 's4-armD-A' };
+  savePlayPreferences(storage, withCentipawnModel);
+  assert.deepEqual(loadPlayPreferences(storage, engines), withCentipawnModel);
+  assert.equal(normalizePlayPreferences({ engineId: 'centipawn', centipawnModelId: 'unknown' }, engines).centipawnModelId, undefined);
 });

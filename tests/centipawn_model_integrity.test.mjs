@@ -84,9 +84,13 @@ async function environment(t, create, { manifestAvailable = true, channelUrl = n
 
 test('the pinned loader follows the ONNX artifact identity, not metadata or a claimed model ID', () => {
   assert.equal(isPinnedCentipawnOnnx('/models/s4fix_v_ema.onnx?v=1'), true);
+  assert.equal(isPinnedCentipawnOnnx('/models/s4_cd400k_laqm2_qat_1p5M.laq2?v=1'), true);
+  assert.equal(isPinnedCentipawnOnnx('/models/armD_s4A_laqm2_3p1M.laq2'), true);
   assert.equal(isPinnedCentipawnOnnx('https://assets.0x88.app/models/s4fix_v_ema.onnx'), true);
+  assert.equal(isPinnedCentipawnOnnx('https://assets.0x88.app/models/s4_cd400k_laqm2_qat_1p5M.laq2'), true);
   assert.equal(isPinnedCentipawnOnnx('/models/%734fix_v_ema.onnx'), true);
   assert.equal(isPinnedCentipawnOnnx('/models/%E9/s4fix_v_ema.onnx'), true, 'invalid UTF-8 in a directory must not bypass a valid shipped basename');
+  assert.equal(isPinnedCentipawnOnnx('/laq2-models/s4_cd400k_laqm2_qat_1p5M.laq2'), false, 'external research mount stays unpinned');
   assert.equal(isPinnedCentipawnOnnx('/models/s4fix_v_ema.meta.json'), false);
   assert.equal(isPinnedCentipawnOnnx('/models/custom.onnx'), false);
 });

@@ -1,8 +1,8 @@
 {
   "schema": "lc0_browser.artifact_channel_manifest.v2",
   "channel": "stable",
-  "releaseId": "2026-11-14.centipawn-s4fix.1",
-  "releaseManifestUrl": "/releases/2026-11-14.centipawn-s4fix.1.json",
-  "releaseUrl": "/releases/2026-11-14.centipawn-s4fix.1.json",
-  "generatedAt": "2026-11-14T09:08:02.663Z"
+  "releaseId": "2026-12-14.centipawn-laq2.1",
+  "releaseManifestUrl": "/releases/2026-12-14.centipawn-laq2.1.json",
+  "releaseUrl": "/releases/2026-12-14.centipawn-laq2.1.json",
+  "generatedAt": "2026-12-14T12:58:07.101Z"
 }

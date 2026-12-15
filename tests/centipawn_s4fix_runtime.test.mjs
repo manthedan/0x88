@@ -39,6 +39,16 @@ test('s4fix always loads via ORT SquareFormer, even for legacy compiled runtime 
     { runtime: 'ort' },
   );
   assert.equal(aliased.modelId, S4FIX_V_EMA_MODEL_ID, 'the normalized artifact identity takes precedence over unrelated metadata or stale model IDs');
+  for (const [id, file] of [
+    ['s4-cd400k', 's4_cd400k_laqm2_qat_1p5M.laq2'],
+    ['s4-armD-A', 'armD_s4A_laqm2_3p1M.laq2'],
+  ]) {
+    const shippedLaq2 = await createBrowserSquareformerRuntimeEvaluator(
+      { modelId: 'stale-model-id', onnx: `/models/${file}`, meta: `/models/${file.replace('.laq2', '.meta.json')}` },
+      { runtime: 'ort' },
+    );
+    assert.equal(shippedLaq2.modelId, id, `${id} keeps its own pinned model ID`);
+  }
   assert.equal(
     (readFileSync(new URL('../src/nn/browserRuntimeEvaluator.ts', import.meta.url), 'utf8').match(/SquareFormerEvaluator\.create\s*\(/g) ?? []).length,
     1,

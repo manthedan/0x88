@@ -545,7 +545,7 @@ test("Play loads Maia3 and Centipawn from each mount's asset base, not the first
     const expected =
       option.family === 'maia3'
         ? (base) => ['qdq8.graph.onnx', 'qdq8.onnx', 'onnx'].map((suffix) => `${base}/models/maia3/maia3_simplified.${suffix}`)
-        : (base) => [`${base}/models/s4fix_v_ema.onnx`, `${base}/models/s4fix_v_ema.meta.json`];
+        : (base) => [`${base}/models/s4_cd400k_laqm2_qat_1p5M.laq2`, `${base}/models/s4_cd400k_laqm2_qat_1p5M.meta.json`];
     assert.deepEqual(loads, [expected('https://new.cdn'), expected('')], option.id);
   }
 });

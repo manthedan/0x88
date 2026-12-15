@@ -8,6 +8,7 @@ import type { BerserkVariant } from '../berserkVariants.ts';
 import { acquireBigNetSearcherAsync, type BigNetKey, disposeBigNetSearcherNow, peekBigNetSearcher, releaseBigNetSearcher } from '../bigNetSessionPool.ts';
 import type { BrowserUciAnalysisOptions, BrowserUciEngine } from '../browserUciEngine.ts';
 import { BIG_NETS, type BigNetConfig, type Bt4SearchProgress, type Bt4WorkerSearcher } from '../bt4Engine.ts';
+import { centipawnAssets } from '../centipawnAssets.ts';
 import { createCentipawnEvaluatorCache } from '../centipawnEvaluatorCache.ts';
 import { DisposableVariantPool } from '../disposableVariantPool.ts';
 import {
@@ -53,6 +54,7 @@ export interface AnalysisEnginePort {
 export interface AnalysisCentipawnConfig {
   modelUrl: string;
   metaUrl: string;
+  params?: URLSearchParams;
 }
 
 export interface AnalysisVariantResolvers {
@@ -162,7 +164,8 @@ export function createAnalysisEngines(deps: AnalysisEngineDeps) {
     return variant.endsWith('-ort') ? 'ort' : 'auto';
   }
 
-  function centipawnModel(): { modelId: string; onnx: string; meta: string } {
+  function centipawnModel(variant?: string): { modelId: string; onnx: string; meta: string } {
+    if (config.params) return centipawnAssets(config.params, variant);
     return {
       modelId: centipawnModelIdForUrls(config.modelUrl, config.metaUrl) ?? config.modelUrl,
       onnx: config.modelUrl,
@@ -172,7 +175,7 @@ export function createAnalysisEngines(deps: AnalysisEngineDeps) {
 
   function centipawnEvaluatorCacheKey(variant: string): string {
     const runtime = centipawnRuntimeForVariant(variant);
-    const model = centipawnModel();
+    const model = centipawnModel(variant);
     return `${runtime}:${model.onnx}:${model.meta}`;
   }
 
@@ -196,7 +199,7 @@ export function createAnalysisEngines(deps: AnalysisEngineDeps) {
 
   function centipawnEvaluator(variant: string, multiPv: number): Promise<Evaluator> {
     const runtime = centipawnRuntimeForVariant(variant);
-    const model = centipawnModel();
+    const model = centipawnModel(variant);
     const key = centipawnEvaluatorCacheKey(variant);
     return centipawnCache.get(
       key,

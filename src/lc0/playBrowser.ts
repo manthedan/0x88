@@ -17,6 +17,7 @@ import {
   clearRuntimeFallbackWarning,
   updateRuntimeFallbackWarning,
 } from '../nn/runtimeAudit.ts';
+import { centipawnModelSpec, DEFAULT_CENTIPAWN_MODEL_ID, isCentipawnModelId } from '../nn/runtimeRegistry.ts';
 import { centipawnSearchOptionsForPlay } from '../search/centipawn.ts';
 import { chooseMove } from '../search/puct.ts';
 import { abortSignalAny } from './abortSignalAny.ts';
@@ -312,7 +313,30 @@ function playPreferenceStorage(): PreferenceStorage | undefined {
   }
 }
 
+function ctxHasExplicitCentipawnUrlOverride(ctx: PlayContext): boolean {
+  return !isV0DeployProfile() && (ctx.scope.url.searchParams.has('centipawnModel') || ctx.scope.url.searchParams.has('centipawnOnnx'));
+}
+
+function ctxSelectedCentipawnModelId(ctx: PlayContext): PlayPreferences['centipawnModelId'] {
+  const select = ctx.dom.maybeEl('centipawnModelSelect') as HTMLSelectElement | null;
+  if (!select) return undefined;
+  const value = select.value;
+  return isCentipawnModelId(value) && value !== DEFAULT_CENTIPAWN_MODEL_ID ? value : undefined;
+}
+
+function ctxCentipawnAssets(ctx: PlayContext, preferences: PlayPreferences = ctx.opponent.active): CentipawnAssets {
+  if (ctxHasExplicitCentipawnUrlOverride(ctx)) return ctx.centipawnAssets;
+  return playCentipawnAssets(ctx.scope.url.searchParams, preferences.centipawnModelId ?? DEFAULT_CENTIPAWN_MODEL_ID);
+}
+
+function ctxSyncCentipawnAssets(ctx: PlayContext, preferences: PlayPreferences = ctx.opponent.active): CentipawnAssets {
+  const next = ctxCentipawnAssets(ctx, preferences);
+  ctx.centipawnAssets = next;
+  return next;
+}
+
 function ctxCurrentPlayPreferences(ctx: PlayContext): PlayPreferences {
+  const centipawnModelId = ctxSelectedCentipawnModelId(ctx);
   return {
     engineId: ctxDraftEngine(ctx).id,
     level: ctxSelectedLevel(ctx),
@@ -321,6 +345,7 @@ function ctxCurrentPlayPreferences(ctx: PlayContext): PlayPreferences {
     maiaStyle: ctxSelectedMaia3Style(ctx),
     maiaTemperature: ctxSelectedMaia3Temperature(ctx),
     maiaTopP: ctxSelectedMaia3TopP(ctx),
+    ...(centipawnModelId ? { centipawnModelId } : {}),
   };
 }
 
@@ -375,10 +400,14 @@ function ctxRenderLevelOptions(ctx: PlayContext): void {
 }
 
 function ctxRenderMaia3Controls(ctx: PlayContext): void {
-  const isMaia3 = ctxDraftEngine(ctx).family === 'maia3';
+  const draft = ctxDraftEngine(ctx);
+  const isMaia3 = draft.family === 'maia3';
+  const isCentipawn = draft.family === 'centipawn';
   ctx.dom.el('maia3Controls').hidden = !isMaia3;
   ctx.dom.el('maia3Advanced').hidden = !isMaia3;
-  ctx.dom.el('detailsLabel').textContent = isMaia3 ? 'Exact rating & opponent details' : 'Opponent details';
+  const centipawnAdvanced = ctx.dom.maybeEl?.('centipawnAdvanced');
+  if (centipawnAdvanced) centipawnAdvanced.hidden = !isCentipawn;
+  ctx.dom.el('detailsLabel').textContent = isMaia3 ? 'Exact rating & opponent details' : isCentipawn ? 'Model & opponent details' : 'Opponent details';
   const elo = ctxSelectedMaia3Elo(ctx);
   ctx.dom.el('maia3EloValue').textContent = String(elo);
   ctx.dom.el('maia3Elo').setAttribute('aria-valuetext', `${elo} rating · ${maiaRatingBand(elo)}`);
@@ -1318,10 +1347,12 @@ function ctxRenderEngineCaution(ctx: PlayContext): void {
     caution.textContent = `First move downloads the ~${config.approxMb}MB net.${odds}${memory ?? ''} ${cpu}`.trimEnd();
     caution.hidden = false;
   } else if (option.family === 'centipawn') {
-    caution.textContent =
-      ctx.centipawnAssets.modelId !== 's4fix-v-ema'
-        ? `Centipawn · ${ctx.centipawnAssets.modelId} · ONNX Runtime Web`
-        : 'First use downloads the 6.2MB Centipawn model and ONNX Runtime Web.';
+    const draft = ctx.opponent.pending ?? ctx.opponent.active;
+    const assets = ctxCentipawnAssets(ctx, { ...draft, centipawnModelId: ctxSelectedCentipawnModelId(ctx) });
+    const spec = centipawnModelSpec(assets.modelId);
+    caution.textContent = spec
+      ? `First use downloads the ~${spec.approxDownloadMb}MB Centipawn (${spec.id}) model and ONNX Runtime Web.`
+      : `Centipawn · ${assets.modelId} · ONNX Runtime Web`;
     caution.hidden = false;
   } else {
     caution.hidden = true;
@@ -1389,6 +1420,10 @@ function ctxOpponentMeta(ctx: PlayContext): string {
   if (option.family === 'maia3') return `${ctx.opponent.active.maiaElo} · ${ctx.opponent.active.maiaStyle === 'argmax' ? 'top human move' : 'human-like'}`;
   const level = ctx.opponent.active.level;
   const name = option.family === 'sf' ? SF_LEVEL_NAMES[level] : EFFORT_LEVEL_NAMES[level];
+  if (option.family === 'centipawn') {
+    const modelId = ctxCentipawnAssets(ctx).modelId;
+    if (modelId !== DEFAULT_CENTIPAWN_MODEL_ID) return `${modelId} · Level ${level + 1} · ${name}`;
+  }
   return `${option.variant === 'lqo' ? 'Queen odds · ' : ''}Level ${level + 1} · ${name}`;
 }
 
@@ -1571,6 +1606,8 @@ function ctxRender(ctx: PlayContext): void {
   ctx.dom.buttonEl('takeback').title = ctx.practicePosition ? 'Take back to your previous turn, no earlier than the imported position' : '';
   ctx.dom.buttonEl('resign').disabled = !!ctx.gameOver || (!ctx.moves.length && !ctx.started);
   ctx.dom.selectEl('engineSelect').disabled = ctx.engineThinking;
+  const centipawnSelect = ctx.dom.maybeEl('centipawnModelSelect') as HTMLSelectElement | null;
+  if (centipawnSelect) centipawnSelect.disabled = ctx.engineThinking || ctxHasExplicitCentipawnUrlOverride(ctx);
   ctxRenderMoveList(ctx);
   ctxRenderMoveNav(ctx);
   ctxRenderPromotionPicker(ctx);
@@ -1638,6 +1675,12 @@ function ctxRestoreOpponentControls(ctx: PlayContext): void {
   ctx.dom.selectEl('maia3Style').value = preferences.maiaStyle;
   (ctx.dom.el('maia3Temperature') as HTMLInputElement).value = String(preferences.maiaTemperature);
   (ctx.dom.el('maia3TopP') as HTMLInputElement).value = String(preferences.maiaTopP);
+  const centipawnSelect = ctx.dom.maybeEl('centipawnModelSelect') as HTMLSelectElement | null;
+  if (centipawnSelect) {
+    centipawnSelect.value = preferences.centipawnModelId ?? DEFAULT_CENTIPAWN_MODEL_ID;
+    centipawnSelect.disabled = ctx.engineThinking || ctxHasExplicitCentipawnUrlOverride(ctx);
+  }
+  ctxSyncCentipawnAssets(ctx);
   ctxRenderMaia3Controls(ctx);
   ctxRenderEngineCaution(ctx);
 }
@@ -1675,9 +1718,18 @@ function ctxDismissRestart(ctx: PlayContext): void {
 }
 
 function ctxTuneOpponent(ctx: PlayContext): void {
+  const previousModel = ctx.centipawnAssets.onnx;
   ctxSetOpponent(ctx, transitionPlayOpponent(ctx.opponent, { type: 'tune', preferences: ctxCurrentPlayPreferences(ctx) }));
+  ctxSyncCentipawnAssets(ctx);
   ctxPersistPlayPreferences(ctx);
+  ctxRenderEngineCaution(ctx);
+  const centipawnModelChanged = ctxSelectedEngine(ctx).family === 'centipawn' && ctx.centipawnAssets.onnx !== previousModel;
+  if (centipawnModelChanged) {
+    ctx.engineReady = false;
+    ctxRestoreSelectedRuntimeWarning(ctx);
+  }
   ctxRender(ctx);
+  if (centipawnModelChanged && !ctx.gameOver && !ctx.engineThinking) ctxPrepareOrStartEngine(ctx);
 }
 
 function ctxUpdatePendingInput(ctx: PlayContext, event: PendingInputEvent): void {
@@ -1849,6 +1901,21 @@ function ctxInit(ctx: PlayContext): void {
   }
   ctx.restoredDownloadEngineId = preferredOption?.family === 'lc0' && preferredOption.variant !== 'small' ? preferredOption.id : null;
   ctx.autosave = createWorkspaceAutosave('play', undefined, 400, undefined, undefined, (type) => ctxUpdatePendingInput(ctx, { type }));
+  const centipawnSelect = ctx.dom.maybeEl?.('centipawnModelSelect') as HTMLSelectElement | null;
+  if (centipawnSelect) {
+    const urlModelId = !saved ? ctx.scope.url.searchParams.get('centipawnModelId') : null;
+    const initialModelId = isCentipawnModelId(urlModelId) ? urlModelId : (preferences.centipawnModelId ?? DEFAULT_CENTIPAWN_MODEL_ID);
+    centipawnSelect.value = initialModelId;
+    centipawnSelect.disabled = ctxHasExplicitCentipawnUrlOverride(ctx);
+    const activeCentipawnModelId = initialModelId !== DEFAULT_CENTIPAWN_MODEL_ID ? initialModelId : undefined;
+    if (ctx.opponent.active.centipawnModelId !== activeCentipawnModelId) {
+      const nextActive = { ...ctx.opponent.active };
+      if (activeCentipawnModelId) nextActive.centipawnModelId = activeCentipawnModelId;
+      else delete nextActive.centipawnModelId;
+      ctxSetOpponent(ctx, committedPlayOpponent(nextActive));
+    }
+  }
+  ctxSyncCentipawnAssets(ctx);
   ctx.scope.listen(window, 'pagehide', () => ctx.autosave?.flush());
   ctx.scope.listen(window, 'pageshow', (event: Event) => {
     if (!(event as PageTransitionEvent).persisted) return;
@@ -2075,6 +2142,8 @@ function ctxInit(ctx: PlayContext): void {
   ctx.scope.listen(ctx.dom.el('maia3Elo'), 'input', () => ctxTuneOpponent(ctx));
   ctx.scope.listen(ctx.dom.el('maia3Temperature'), 'input', () => ctxTuneOpponent(ctx));
   ctx.scope.listen(ctx.dom.el('maia3TopP'), 'input', () => ctxTuneOpponent(ctx));
+  const centipawnModelSelect = ctx.dom.maybeEl('centipawnModelSelect');
+  if (centipawnModelSelect) ctx.scope.listen(centipawnModelSelect, 'change', () => ctxTuneOpponent(ctx));
   const refreshIfMounted = () => {
     if (!ctxIsDisposed(ctx)) {
       ctxRefreshEngineOptions(ctx);

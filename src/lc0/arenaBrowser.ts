@@ -21,7 +21,7 @@ import {
   reconcileRuntimeFallbackWarning,
   updateRuntimeFallbackWarning,
 } from '../nn/runtimeAudit.ts';
-import { CENTIPAWN_MODELS } from '../nn/runtimeRegistry.ts';
+import { DEFAULT_CENTIPAWN_MODEL_ID, isCentipawnModelId } from '../nn/runtimeRegistry.ts';
 import { centipawnSearchOptionsForParams } from '../search/centipawn.ts';
 import type { Node as PuctNode } from '../search/puct.ts';
 import { type SearchResult as CentipawnSearchResult, chooseMove } from '../search/puct.ts';
@@ -365,12 +365,7 @@ const { modelUrl: MODEL_URL, deviceSelection: LC0_DEVICE_MODEL_SELECTION } = lc0
 );
 let arenaLc0ServedModelUrl = '';
 const pageCentipawn = centipawnAssets(params);
-const benchmarkVariants =
-  !isV0DeployProfile() &&
-  (params.get('centipawnBench') === '1' ||
-    ['seatA', 'seatB', 'engineA', 'engineB', 'opponentVariant'].some((key) =>
-      CENTIPAWN_MODELS.some((model) => params.get(key)?.split(/[:;,]/).includes(model.id)),
-    ));
+const HAS_EXPLICIT_CENTIPAWN_MODEL_URL = !isV0DeployProfile() && (params.has('centipawnModel') || params.has('centipawnOnnx'));
 type Lc0ArenaRuntime = BrowserLc0Runtime;
 type Lc0ArenaPreset = 'stable' | 'custom';
 const REQUESTED_RECKLESS_EXPLICIT = hasExplicitRecklessVariant(params);
@@ -755,14 +750,13 @@ function centipawnRuntimeForVariant(variant: string): 'auto' | 'ort' {
 }
 
 function centipawnModel(variant: string) {
-  return benchmarkVariants ? centipawnAssets(params, variant) : pageCentipawn;
+  return centipawnAssets(params, variant);
 }
 
 function centipawnEngineLabel(variant: string) {
+  if (isCentipawnModelId(variant)) return defaultCentipawnLabel(variant);
   const model = centipawnModel(variant);
-  return benchmarkVariants || model.modelId !== CENTIPAWN_MODELS[0].id
-    ? `${defaultCentipawnLabel(variant)} · ${model.modelId}`
-    : defaultCentipawnLabel(variant);
+  return model.modelId !== DEFAULT_CENTIPAWN_MODEL_ID ? `${defaultCentipawnLabel(variant)} · ${model.modelId}` : defaultCentipawnLabel(variant);
 }
 
 function centipawnEvaluatorCacheKey(variant: string): string {
@@ -1589,6 +1583,11 @@ function strengthMeta(family: EngineFamily) {
 }
 
 function defaultVariant(family: EngineFamily): string {
+  if (family === 'centipawn') {
+    if (HAS_EXPLICIT_CENTIPAWN_MODEL_URL) return 'bt4-auto';
+    const requested = params.get('centipawnModelId');
+    if (isCentipawnModelId(requested)) return requested;
+  }
   if (family === 'reckless') return REQUESTED_RECKLESS_VARIANT.key;
   if (family === 'viridithas') return REQUESTED_VIRIDITHAS_VARIANT.key;
   if (family === 'berserk') return REQUESTED_BERSERK_VARIANT.key;
@@ -1614,8 +1613,8 @@ function variantOptions(family: EngineFamily): { value: string; label: string; d
       return { ...option, label: `${option.label}${state.suffix}`, disabled: option.disabled || state.disabled };
     });
   if (family === 'centipawn') {
-    const options = centipawnVariantOptions().map((option) => ({ ...option, label: option.label.replace('s4fix', pageCentipawn.modelId) }));
-    if (benchmarkVariants) options.push(...CENTIPAWN_MODELS.map((model) => ({ value: model.id, label: model.id + ' · ORT' })));
+    const options = centipawnVariantOptions();
+    if (HAS_EXPLICIT_CENTIPAWN_MODEL_URL) options.unshift({ value: 'bt4-auto', label: `${pageCentipawn.modelId} · custom` });
     return options;
   }
   if (family === 'sf') return stockfishVariantOptions();

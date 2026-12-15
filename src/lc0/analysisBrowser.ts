@@ -19,6 +19,7 @@ import {
   reconcileRuntimeFallbackWarning,
   updateRuntimeFallbackWarning,
 } from '../nn/runtimeAudit.ts';
+import { isCentipawnModelId } from '../nn/runtimeRegistry.ts';
 import { centipawnSearchOptions } from '../search/centipawn.ts';
 import { chooseMove } from '../search/puct.ts';
 import { abortSignalAny } from './abortSignalAny.ts';
@@ -364,7 +365,9 @@ const stormphraxBrowserVariants = createBrowserVariantSelector({
   byKey: stormphraxVariantByKey,
 });
 
-const { onnx: CENTIPAWN_MODEL_URL, meta: CENTIPAWN_META_URL } = centipawnAssets(params);
+const pageCentipawn = centipawnAssets(params);
+const { onnx: CENTIPAWN_MODEL_URL, meta: CENTIPAWN_META_URL } = pageCentipawn;
+const HAS_EXPLICIT_CENTIPAWN_MODEL_URL = !isV0DeployProfile() && (params.has('centipawnModel') || params.has('centipawnOnnx'));
 
 let openingNameIndex: OpeningNameIndex | null = null;
 let openingNamesUnavailable = false;
@@ -543,6 +546,7 @@ const engines = createAnalysisEngines({
   centipawn: {
     modelUrl: CENTIPAWN_MODEL_URL,
     metaUrl: CENTIPAWN_META_URL,
+    params,
   },
   loadCentipawn: createBrowserSquareformerRuntimeEvaluator,
   variants: {
@@ -1156,8 +1160,8 @@ function multiPv(): number {
   return Math.max(1, Math.floor(Number(inputEl('multiPvInput').value) || 3));
 }
 
-function centipawnHybridManifestStatusText(): string {
-  return `Centipawn ${engines.centipawnModel().modelId} · ORT Web only`;
+function centipawnHybridManifestStatusText(variant?: string): string {
+  return `Centipawn ${engines.centipawnModel(variant).modelId} · ORT Web only`;
 }
 
 function centipawnHistoryFens(positions: BoardState[]): string[] {
@@ -1478,8 +1482,11 @@ function analysisEngineFamilyOptions(): { value: EngineFamily; label: string }[]
 
 function variantOptions(family: EngineFamily): { value: string; label: string; disabled?: boolean }[] {
   if (isV0DeployProfile() && !['lc0', 'centipawn', 'sf', 'reckless', 'berserk', 'viridithas', 'plentychess', 'stormphrax'].includes(family)) return [];
-  if (family === 'centipawn')
-    return centipawnVariantOptions().map((option) => ({ ...option, label: option.label.replace('s4fix', engines.centipawnModel().modelId) }));
+  if (family === 'centipawn') {
+    const options = centipawnVariantOptions();
+    if (HAS_EXPLICIT_CENTIPAWN_MODEL_URL) options.unshift({ value: 'bt4-auto', label: `${pageCentipawn.modelId} · custom` });
+    return options;
+  }
   if (family === 'lc0')
     return lc0VariantOptions(true).map((option) => {
       if (!isLc0BigNetVariant(option.value)) return option;
@@ -1547,6 +1554,11 @@ function variantOptions(family: EngineFamily): { value: string; label: string; d
 }
 
 function defaultVariant(family: EngineFamily): string {
+  if (family === 'centipawn') {
+    if (HAS_EXPLICIT_CENTIPAWN_MODEL_URL) return 'bt4-auto';
+    const requested = params.get('centipawnModelId');
+    if (isCentipawnModelId(requested)) return requested;
+  }
   if (family === 'reckless') return REQUESTED_RECKLESS_VARIANT.key;
   if (family === 'viridithas') return REQUESTED_VIRIDITHAS_VARIANT.key;
   if (family === 'berserk') return REQUESTED_BERSERK_VARIANT.key;
@@ -1598,7 +1610,7 @@ function activeEngineRows(): EngineRow[] {
 
 function runtimeAuditIdentityForRow(row: EngineRow): string | null {
   if (row.family === 'centipawn') {
-    const model = engines.centipawnModel();
+    const model = engines.centipawnModel(row.variant);
     return browserRuntimeAuditIdentity({
       source: 'active-analysis-engine',
       surface: 'analysis',
@@ -1748,7 +1760,7 @@ function renderRecklessRuntimeInfo(): void {
   const centipawnParts = centipawnRows.length
     ? centipawnRows.map(
         (row) =>
-          `${centipawnEngineLabel(row.variant)} · SquareFormer ${engines.centipawnRuntimeForVariant(row.variant)} · ${centipawnHybridManifestStatusText()}`,
+          `${centipawnEngineLabel(row.variant)} · SquareFormer ${engines.centipawnRuntimeForVariant(row.variant)} · ${centipawnHybridManifestStatusText(row.variant)}`,
       )
     : [];
   const recklessRows = activeEngineRows().filter((row) => row.family === 'reckless');

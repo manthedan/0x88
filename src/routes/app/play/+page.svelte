@@ -7,6 +7,7 @@ import SocialMeta from '#lib/components/SocialMeta.svelte';
 import { routeController } from '#lib/routeController.ts';
 import { browser } from '$app/env';
 import { page } from '$app/state';
+import { CENTIPAWN_MODELS } from '../../../nn/runtimeRegistry.ts';
 
 const title = '0x88 Chess — play chess vs an engine in your browser';
 const description =
@@ -184,6 +185,14 @@ const play = routeController(async () => (await import('../../../lc0/playBrowser
             <input id="maia3Temperature" type="number" min="0.01" max="5" step="0.05" value="1" /></div>
           <div class="field" id="maia3TopPField"><label for="maia3TopP">Top-p</label>
             <input id="maia3TopP" type="number" min="0.01" max="1" step="0.05" value="1" /></div>
+        </div>
+        <div id="centipawnAdvanced" hidden>
+          <div class="field"><label for="centipawnModelSelect">Centipawn model</label>
+            <select id="centipawnModelSelect">
+              {#each CENTIPAWN_MODELS as model}
+                <option value={model.id}>{model.label}</option>
+              {/each}
+            </select></div>
         </div>
         <p id="levelCaption" class="small setup-note"></p>
         <div id="engineCaution" class="small" hidden></div>
