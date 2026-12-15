@@ -1901,21 +1901,6 @@ function ctxInit(ctx: PlayContext): void {
   }
   ctx.restoredDownloadEngineId = preferredOption?.family === 'lc0' && preferredOption.variant !== 'small' ? preferredOption.id : null;
   ctx.autosave = createWorkspaceAutosave('play', undefined, 400, undefined, undefined, (type) => ctxUpdatePendingInput(ctx, { type }));
-  const centipawnSelect = ctx.dom.maybeEl?.('centipawnModelSelect') as HTMLSelectElement | null;
-  if (centipawnSelect) {
-    const urlModelId = !saved ? ctx.scope.url.searchParams.get('centipawnModelId') : null;
-    const initialModelId = isCentipawnModelId(urlModelId) ? urlModelId : (preferences.centipawnModelId ?? DEFAULT_CENTIPAWN_MODEL_ID);
-    centipawnSelect.value = initialModelId;
-    centipawnSelect.disabled = ctxHasExplicitCentipawnUrlOverride(ctx);
-    const activeCentipawnModelId = initialModelId !== DEFAULT_CENTIPAWN_MODEL_ID ? initialModelId : undefined;
-    if (ctx.opponent.active.centipawnModelId !== activeCentipawnModelId) {
-      const nextActive = { ...ctx.opponent.active };
-      if (activeCentipawnModelId) nextActive.centipawnModelId = activeCentipawnModelId;
-      else delete nextActive.centipawnModelId;
-      ctxSetOpponent(ctx, committedPlayOpponent(nextActive));
-    }
-  }
-  ctxSyncCentipawnAssets(ctx);
   ctx.scope.listen(window, 'pagehide', () => ctx.autosave?.flush());
   ctx.scope.listen(window, 'pageshow', (event: Event) => {
     if (!(event as PageTransitionEvent).persisted) return;
@@ -2142,8 +2127,22 @@ function ctxInit(ctx: PlayContext): void {
   ctx.scope.listen(ctx.dom.el('maia3Elo'), 'input', () => ctxTuneOpponent(ctx));
   ctx.scope.listen(ctx.dom.el('maia3Temperature'), 'input', () => ctxTuneOpponent(ctx));
   ctx.scope.listen(ctx.dom.el('maia3TopP'), 'input', () => ctxTuneOpponent(ctx));
-  const centipawnModelSelect = ctx.dom.maybeEl('centipawnModelSelect');
-  if (centipawnModelSelect) ctx.scope.listen(centipawnModelSelect, 'change', () => ctxTuneOpponent(ctx));
+  const centipawnModelSelect = ctx.dom.maybeEl('centipawnModelSelect') as HTMLSelectElement | null;
+  if (centipawnModelSelect) {
+    const urlModelId = !saved ? ctx.scope.url.searchParams.get('centipawnModelId') : null;
+    const initialModelId = isCentipawnModelId(urlModelId) ? urlModelId : (preferences.centipawnModelId ?? DEFAULT_CENTIPAWN_MODEL_ID);
+    centipawnModelSelect.value = initialModelId;
+    centipawnModelSelect.disabled = ctxHasExplicitCentipawnUrlOverride(ctx);
+    const activeCentipawnModelId = initialModelId !== DEFAULT_CENTIPAWN_MODEL_ID ? initialModelId : undefined;
+    if (ctx.opponent.active.centipawnModelId !== activeCentipawnModelId) {
+      const nextActive = { ...ctx.opponent.active };
+      if (activeCentipawnModelId) nextActive.centipawnModelId = activeCentipawnModelId;
+      else delete nextActive.centipawnModelId;
+      ctxSetOpponent(ctx, committedPlayOpponent(nextActive));
+    }
+    ctx.scope.listen(centipawnModelSelect, 'change', () => ctxTuneOpponent(ctx));
+  }
+  ctxSyncCentipawnAssets(ctx);
   const refreshIfMounted = () => {
     if (!ctxIsDisposed(ctx)) {
       ctxRefreshEngineOptions(ctx);

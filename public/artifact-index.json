@@ -98,7 +98,7 @@
       "uiLabel": "Centipawn",
       "status": "default",
       "versionOrSource": "s4_cd400k_laqm2_qat_1p5M",
-      "deploymentStatus": "tracked-manifest-ignored-blobs",
+      "deploymentStatus": "tracked-deployable",
       "manifestUrl": "/models/centipawn.manifest.json",
       "primaryUrls": [
         "/models/s4_cd400k_laqm2_qat_1p5M.laq2",
@@ -112,7 +112,7 @@
       "uiLabel": "Centipawn · s4-armD-A",
       "status": "option",
       "versionOrSource": "armD_s4A_laqm2_3p1M",
-      "deploymentStatus": "tracked-manifest-ignored-blobs",
+      "deploymentStatus": "tracked-deployable",
       "manifestUrl": "/models/centipawn.manifest.json",
       "primaryUrls": [
         "/models/armD_s4A_laqm2_3p1M.laq2",
