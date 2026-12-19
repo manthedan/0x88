@@ -844,3 +844,56 @@ test('artifact assets worker returns 406 when a v2 client rejects every availabl
   assert.equal(range.status, 406);
   assert.equal(range.headers.get('Vary'), 'Accept-Encoding');
 });
+
+test('f7354d4: suffix, open and closed ranges return exactly the intersection with real bytes', async () => {
+  for (const size of [0, 1, 2, 7, 8, 31]) {
+    const bytes = Uint8Array.from({ length: size }, (_, i) => i);
+    let reads = 0;
+    const env = {
+      ARTIFACTS: {
+        head: async () => ({ size }),
+        get: async (_key, { range }) => {
+          reads++;
+          return { size, body: bytes.slice(range.offset, range.offset + range.length) };
+        },
+      },
+    };
+    for (let n = 0; n <= size + 2; n++) {
+      for (const [header, expected] of [
+        ['-' + n, n ? bytes.slice(-n) : bytes.slice(size)],
+        [n + '-', bytes.slice(n)],
+        [n + '-' + (n + 2), bytes.slice(n, n + 3)],
+      ]) {
+        const before = reads;
+        const response = await handleArtifactRequest(new Request('https://assets.example/' + KEY, { headers: { Range: 'bytes=' + header } }), env);
+        assert.equal(response.status, expected.length ? 206 : 416, 'size=' + size + ' range=' + header);
+        assert.equal(reads - before, Number(expected.length > 0));
+        if (expected.length) assert.deepEqual(new Uint8Array(await response.arrayBuffer()), expected);
+      }
+    }
+  }
+});
+
+test('297ca08 and de5c47c: cached immutable HEAD retains length and nosniff across query changes', async (t) => {
+  await withFakeEdgeCache(async () => {
+    const cache = caches.default,
+      put = cache.put.bind(cache);
+    t.mock.method(cache, 'put', async (request, response) => {
+      const headers = new Headers(response.headers);
+      headers.set('Content-Length', '0');
+      await put(request, new Response(null, { headers }));
+    });
+    for (const size of [1, 127, 128, 65535, 65536, 2 ** 32 + 1]) {
+      const env = fakeEnv();
+      env.ARTIFACTS.head = async () => ({ size });
+      for (let i = 0; i < 3; i++) {
+        const req = new Request('https://assets.example/releases/model-' + size + '.json?v=' + i, { method: 'HEAD' });
+        const response = await handleArtifactRequest(req, env);
+        assert.equal(response.headers.get('Cache-Status'), 'lc0-artifact-worker; ' + (i ? 'hit' : 'miss'));
+        assert.equal(response.headers.get('Content-Length'), String(size));
+        assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
+        assert.equal(response.body, null);
+      }
+    }
+  });
+});
