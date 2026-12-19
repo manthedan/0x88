@@ -8,7 +8,7 @@ import { checkCspPolicy } from './check_csp_policy.mjs';
 import { checkDeployCachePolicy } from './check_deploy_cache_policy.mjs';
 import { checkSvelteKitRuntimeId } from './check_sveltekit_runtime_id.mjs';
 import { cleanSvelteKitBuild } from './clean_sveltekit_build.mjs';
-import { prepareNetlifyR2PublicAssets } from './prepare_netlify_r2_public_assets.mjs';
+import { prepareNetlifyR2PublicAssets, verifyThreadedStockfishScripts } from './prepare_netlify_r2_public_assets.mjs';
 
 const dist = resolve(process.env.NETLIFY_R2_RELEASE_DIST || process.argv[2] || 'dist-client');
 const precompressCacheDir = resolve(process.env.NETLIFY_R2_PRECOMPRESS_CACHE_DIR || '.local-dev-artifacts/precompress-r2');
@@ -43,9 +43,7 @@ function run(command, args, options = {}) {
 
 async function main() {
   const timings = [];
-  // This is the command `netlify.toml` configures, so it is the path every
-  // automatic Netlify build takes. The gate has to live here to cover them;
-  // checking only in netlify_r2_release.mjs would leave CI deploys ungated.
+  // Automatic Netlify builds bypass netlify_r2_release.mjs, so enforce release checks here.
   await timed('check configured CSP origins', () => checkCspPolicy(process.cwd(), undefined, buildEnv), timings);
   await timed('check deploy cache policy', () => checkDeployCachePolicy(process.cwd(), buildEnv), timings);
   const publicDir = await mkdtemp(join(tmpdir(), 'lc0-netlify-r2-public-'));
@@ -71,8 +69,7 @@ async function main() {
       timings,
     );
     await timed('verify SvelteKit runtime id', () => checkSvelteKitRuntimeId(dist), timings);
-    // Both CSPs (netlify.toml header, SvelteKit meta) must allow every inline
-    // script on every built page, or that page fails to theme or hydrate.
+    // Check inline hydration scripts against both the Netlify header and the generated meta policy.
     await timed('check content security policy', () => checkCspPolicy(process.cwd(), dist, buildEnv), timings);
     await timed(
       'prune external assets',
@@ -90,6 +87,7 @@ async function main() {
         timings,
       );
     }
+    await timed('verify shipped Stockfish loaders', () => verifyThreadedStockfishScripts(dist), timings);
     await timed(
       'precompress artifacts',
       () => {

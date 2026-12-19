@@ -1,12 +1,22 @@
 #!/usr/bin/env node
 import { existsSync, lstatSync, readdirSync, statSync } from 'node:fs';
-import { copyFile, link, mkdir, rm } from 'node:fs/promises';
+import { copyFile, link, mkdir, readFile, rm } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
+import { engineArtifacts } from '../src/lc0/engineArtifacts.ts';
 import { EXTERNAL_ENGINE_ARTIFACT_DIRECTORIES, isExternalArtifactName } from './engine_artifact_registry.mjs';
 import { isRequiredOrtRuntimeAsset } from './ort_runtime_assets.mjs';
 
 const externalArtifactDirectories = new Set(EXTERNAL_ENGINE_ARTIFACT_DIRECTORIES);
 const sameOriginThreadedStockfishScripts = new Set(['stockfish/stockfish-19-lite.js', 'stockfish/stockfish-19.js']);
+
+// npm supplies these loaders via symlinks, independently of the pinned R2 release.
+export async function verifyThreadedStockfishScripts(root) {
+  for (const path of sameOriginThreadedStockfishScripts) {
+    const url = '/' + path;
+    if (!engineArtifacts.pin(url)) throw new Error('Missing engine pin for ' + url);
+    await engineArtifacts.verify(url, await readFile(join(root, path)));
+  }
+}
 
 export function isSameOriginThreadedStockfishScript(relPath) {
   return sameOriginThreadedStockfishScripts.has(relPath.replace(/\\/g, '/'));
