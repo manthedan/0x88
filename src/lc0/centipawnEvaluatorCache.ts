@@ -56,26 +56,31 @@ export function createCentipawnEvaluatorCache(load: Loader) {
             }, abort.signal),
           )
           .then(async (loaded) => {
-            console.info(`[lc0-${request.options?.audit?.surface}] loaded Centipawn evaluator`, {
-              requestedRuntime: loaded.requestedRuntime,
-              resolvedRuntime: loaded.resolvedRuntime,
-              fallbackReason: loaded.fallbackReason,
-            });
-            const cached = new CachedEvaluator(loaded.evaluator, {
-              maxEntries: request.maxEntries,
-              includeHistory: true,
-              includeLegalMoves: true,
-              label: request.label,
-              maxHistoryPositions: squareformerModelSettings(loaded.modelId).nativeHistory ? undefined : CENTIPAWN_NET_HISTORY_POSITIONS,
-            });
-            if (entries.get(key) !== entry || !isActive()) {
-              await trackEngineRetirement(destroy(cached));
-              const error = new Error('Centipawn evaluator was disposed before it finished loading');
-              error.name = 'AbortError';
+            try {
+              console.info(`[lc0-${request.options?.audit?.surface}] loaded Centipawn evaluator`, {
+                requestedRuntime: loaded.requestedRuntime,
+                resolvedRuntime: loaded.resolvedRuntime,
+                fallbackReason: loaded.fallbackReason,
+              });
+              const cached = new CachedEvaluator(loaded.evaluator, {
+                maxEntries: request.maxEntries,
+                includeHistory: true,
+                includeLegalMoves: true,
+                label: request.label,
+                maxHistoryPositions: squareformerModelSettings(loaded.modelId).nativeHistory ? undefined : CENTIPAWN_NET_HISTORY_POSITIONS,
+              });
+              if (entries.get(key) !== entry || !isActive()) {
+                const error = new Error('Centipawn evaluator was disposed before it finished loading');
+                error.name = 'AbortError';
+                throw error;
+              }
+              entry.value = cached;
+              return cached;
+            } catch (error) {
+              // The loader transferred ownership, but the cache never accepted it.
+              await trackEngineRetirement(disposeEvaluator(loaded.evaluator));
               throw error;
             }
-            entry.value = cached;
-            return cached;
           })
           .catch((error) => {
             abort.abort();

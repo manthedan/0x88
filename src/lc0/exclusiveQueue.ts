@@ -29,6 +29,8 @@ export class ExclusiveQueue {
     this.tail = previous.then(() => gate);
     try {
       await this.waitForTurn(previous, signal);
+      // Abort can win after the turn promise resolves but before this continuation runs.
+      if (signal?.aborted) throw this.abortError();
     } catch (error) {
       release();
       throw error;
