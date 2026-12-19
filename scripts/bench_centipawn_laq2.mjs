@@ -1,7 +1,6 @@
 // Node 24+: node scripts/bench_centipawn_laq2.mjs '?centipawnCpuct=1.0&centipawnGini=0' > results.json
 // Omit the query for shipped settings. Markdown and runtime logs go to stderr.
-// Browser: start Vite with TL2_LAQ2_DIR pointing at the bundles, open a fresh
-// page with the desired query, then await import('/scripts/bench_centipawn_laq2.mjs').
+// Browser: open Vite with the desired query, then await import('/scripts/bench_centipawn_laq2.mjs').
 // Use a fresh page/process per run so the ORT thread settings take effect.
 import { parse } from 'valibot';
 import { parseFen } from '../src/chess/board.ts';
@@ -42,8 +41,8 @@ async function load(path) {
   if (node) {
     const fs = process.getBuiltinModule('node:fs/promises');
     const zlib = process.getBuiltinModule('node:zlib');
-    const dir = process.env.TL2_LAQ2_DIR ?? '/home/ddbb/data/tiny_leela_runs/campaign_20261028T175023Z/loop_ablation/wave4/laq2_bundles';
-    const file = path.startsWith('/laq2-models/') ? dir + '/' + path.split('/').at(-1) : new URL('../public' + path, import.meta.url);
+    const dir = process.env.TL2_LAQ2_DIR;
+    const file = path.startsWith('/laq2-models/') && dir ? dir + '/' + path.split('/').at(-1) : new URL('../public' + path, import.meta.url);
     const bytes = await fs.readFile(file);
     let transferBytes = bytes.length;
     if (path.endsWith('.laq2')) {

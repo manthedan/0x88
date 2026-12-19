@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { verifyThreadedStockfishScripts } from '../scripts/prepare_netlify_r2_public_assets.mjs';
 import { enginePins, OUTPUT, serializePins } from '../scripts/write_engine_integrity.mjs';
 import { createEngineArtifactLoader } from '../src/lc0/engineArtifacts.ts';
 
@@ -15,6 +16,10 @@ function at(t, origin) {
     globalThis.location = previous;
   });
 }
+
+test('installed threaded Stockfish loaders match the pins used by the worker', async () => {
+  await verifyThreadedStockfishScripts('public');
+});
 
 test('generated integrity pins exactly match committed engine manifests', () => {
   assert.equal(readFileSync(OUTPUT, 'utf8'), serializePins(enginePins()));

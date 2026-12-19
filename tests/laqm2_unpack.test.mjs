@@ -273,14 +273,15 @@ test('LAQ2 diagnostics measure decoded bytes and reset on plain ONNX loads', asy
   assert.equal(getLastLaq2UnpackStats(), undefined);
 });
 
-const bundles = process.env.TL2_LAQ2_DIR ?? '/home/ddbb/data/tiny_leela_runs/campaign_20261028T175023Z/loop_ablation/wave4/laq2_bundles';
+const bundles = process.env.TL2_LAQ2_DIR ?? path.resolve(import.meta.dirname, '../public/models');
 // SHA-256 of ModelProto bytes from the independent Tiny Leela checkout at 03764b9.
 for (const [id, name, digest] of [
   ['s4-cd400k', 's4_cd400k_laqm2_qat_1p5M', '2b0f53c8179285a5220c6f8dcd5f710ee10a150e0d4ce552fb6ee6b198b56118'],
   ['s4-armD-A', 'armD_s4A_laqm2_3p1M', 'a0777480232918b275b243ec5063b20ddd83e322a77300de3edfae4d7762f1ae'],
 ]) {
   const file = path.join(bundles, name + '.laq2');
-  test(`${id} matches reference unpack and batched ONNX inference`, { skip: !fs.existsSync(file) }, async (t) => {
+  test(`${id} matches reference unpack and batched ONNX inference`, async (t) => {
+    assert.ok(fs.existsSync(file), 'Missing LAQ2 parity fixture: ' + file);
     const onnx = unpackLaq2ToOnnx(fs.readFileSync(file));
     assert.equal(createHash('sha256').update(onnx).digest('hex'), digest);
     const settings = squareformerModelSettings(id);
